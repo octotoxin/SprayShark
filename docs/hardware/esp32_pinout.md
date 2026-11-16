@@ -5,8 +5,8 @@
 
 | ESP32-S3 GPIO | Connect to | Purpose |
 | --- | --- | --- |
-| GPIO 17 (TX) | RoboClaw S1 | Send motor commands |
-| GPIO 16 (RX) | RoboClaw S2, through suitable level protection | Receive RoboClaw replies |
+| GPIO 17 (TX) | RoboClaw S1 (receives commands) | Send motor commands |
+| GPIO 16 (RX) | RoboClaw S2, through suitable level protection (sends replies to ESP32) | Receive RoboClaw replies |
 | GND | RoboClaw signal GND (−) | Common signal reference |
 | GPIO 1 | IBT-2 RPWM | Actuator extend command |
 | GPIO 2 | IBT-2 LPWM | Actuator retract command |
