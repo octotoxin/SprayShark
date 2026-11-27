@@ -30,8 +30,8 @@ The [`exec_plans/`](exec_plans/) directory stores plans for significant engineer
 The [`interfaces/`](interfaces/) directory documents the communication contracts between system components.
 
 - [`interfaces/dabble_bluetooth.md`](interfaces/dabble_bluetooth.md) describes Bluetooth communication through the Dabble control app, including supported commands, button mappings, and expected behavior.
-- [`interfaces/pi_esp32.md`](interfaces/pi_esp32.md) describes the Raspberry Pi–ESP32 serial interface, including message formats, baud rate, commands, responses, and error handling.
-- [`interfaces/esp32-roboclaw.md`](interfaces/esp32-roboclaw.md) documents communication between the ESP32 and RoboClaw motor controller, including motor commands, controller addresses, communication settings, and error handling.
+- [`interfaces/pi_esp32_serial.md`](interfaces/pi_esp32_serial.md) describes the Raspberry Pi–ESP32 serial interface, including message formats, baud rate, commands, responses, and error handling.
+- [`interfaces/esp32_roboclaw.md`](interfaces/esp32_roboclaw.md) documents communication between the ESP32 and RoboClaw motor controller, including motor commands, controller addresses, communication settings, and error handling.
 
 ## Design Documents
 

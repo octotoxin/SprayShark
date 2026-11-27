@@ -110,7 +110,8 @@ The current project documentation describes the following hardware stack:
 A full hardware overview and pinning guidance are in:
 
 - [docs/hardware/overview.md](docs/hardware/overview.md)
-- [docs/hardware/pinout_and_wiring.md](docs/hardware/pinout_and_wiring.md)
+- [docs/hardware/motor_pinout.md](docs/hardware/motor_pinout.md)
+- [docs/hardware/esp32_pinout.md](docs/hardware/esp32_pinout.md)
 
 ## Repository structure
 

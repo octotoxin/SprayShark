@@ -34,3 +34,34 @@
  *     affected outputs, and fault recovery must not restart them
  *     unexpectedly.
  */
+
+#include "safety.h"
+
+#include "movement.h"
+#include "roboclaw.h"
+
+#include <Arduino.h>
+
+namespace {
+constexpr uint32_t COMMAND_TIMEOUT_MS = 1500;
+uint32_t lastCommandMillis = 0;
+bool timedOut = false;
+}  // namespace
+
+void safetyInit() {
+    lastCommandMillis = millis();
+    timedOut = false;
+}
+
+void safetyUpdateCommandActivity() {
+    lastCommandMillis = millis();
+    timedOut = false;
+}
+
+void safetyProcess() {
+    if (!timedOut && millis() - lastCommandMillis >= COMMAND_TIMEOUT_MS) {
+        movementActuatorStop();
+        roboclawStop();
+        timedOut = true;
+    }
+}

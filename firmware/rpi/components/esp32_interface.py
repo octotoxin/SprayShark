@@ -46,10 +46,15 @@ class ESP32Interface:
 
     BAUD_RATE = 115200
     SERIAL_TIMEOUT_SECONDS = 1.0
+    MOVEMENT_RESPONSES = {
+        "FORWARD": "MOVING_FORWARD",
+        "BACKWARD": "MOVING_BACKWARD",
+        "STOP": "STOPPED",
+    }
     ACTUATOR_RESPONSES = {
-        "LEFT": "MOCK_ACTUATOR,MOVING_LEFT",
-        "RIGHT": "MOCK_ACTUATOR,MOVING_RIGHT",
-        "STOP": "MOCK_ACTUATOR,STOPPED",
+        "LEFT": "ACTUATOR_LEFT",
+        "RIGHT": "ACTUATOR_RIGHT",
+        "STOP": "STOPPED",
     }
 
     def __init__(self, port: str) -> None:
@@ -78,12 +83,12 @@ class ESP32Interface:
             )
 
     def set_actuator(self, direction: str) -> str:
-        """Request a mock actuator action and return the ESP32 confirmation."""
+        """Request a real actuator action and return the ESP32 confirmation."""
         direction = direction.upper()
         if direction not in self.ACTUATOR_RESPONSES:
             raise ValueError(f"Unsupported actuator command: {direction!r}")
 
-        command = f"ACTUATOR,{direction}\n".encode("ascii")
+        command = f"{direction}\n".encode("ascii")
         self._serial.write(command)
         self._serial.flush()
 
@@ -94,6 +99,30 @@ class ESP32Interface:
             )
 
         expected = self.ACTUATOR_RESPONSES[direction]
+        if response != expected:
+            raise RuntimeError(
+                f"Unexpected response to {direction}: {response!r}; "
+                f"expected {expected!r}"
+            )
+        return response
+
+    def set_movement(self, direction: str) -> str:
+        """Request forward, backward, or stopped drive-motor movement."""
+        direction = direction.upper()
+        if direction not in self.MOVEMENT_RESPONSES:
+            raise ValueError(f"Unsupported movement command: {direction!r}")
+
+        command = f"{direction}\n".encode("ascii")
+        self._serial.write(command)
+        self._serial.flush()
+
+        response = self._read_response()
+        if not response:
+            raise TimeoutError(
+                f"Timed out waiting for the ESP32 {direction} confirmation."
+            )
+
+        expected = self.MOVEMENT_RESPONSES[direction]
         if response != expected:
             raise RuntimeError(
                 f"Unexpected response to {direction}: {response!r}; "

@@ -34,3 +34,44 @@
  *     requirements. Do not assume GPIO assignments are electrically safe
  *     without verifying board-specific constraints.
  */
+
+#include "movement.h"
+
+#include <Arduino.h>
+
+namespace {
+constexpr int RPWM_PIN = 1;
+constexpr int LPWM_PIN = 2;
+constexpr int R_EN_PIN = 4;
+constexpr int L_EN_PIN = 5;
+
+void stopActuatorOutputs() {
+    digitalWrite(RPWM_PIN, LOW);
+    digitalWrite(LPWM_PIN, LOW);
+}
+}  // namespace
+
+void movementInit() {
+    pinMode(RPWM_PIN, OUTPUT);
+    pinMode(LPWM_PIN, OUTPUT);
+    pinMode(R_EN_PIN, OUTPUT);
+    pinMode(L_EN_PIN, OUTPUT);
+
+    stopActuatorOutputs();
+    digitalWrite(R_EN_PIN, HIGH);
+    digitalWrite(L_EN_PIN, HIGH);
+}
+
+void movementActuatorLeft() {
+    stopActuatorOutputs();
+    digitalWrite(LPWM_PIN, HIGH);
+}
+
+void movementActuatorRight() {
+    stopActuatorOutputs();
+    digitalWrite(RPWM_PIN, HIGH);
+}
+
+void movementActuatorStop() {
+    stopActuatorOutputs();
+}

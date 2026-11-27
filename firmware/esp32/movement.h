@@ -29,3 +29,13 @@
  *     Do not expose functions that allow invalid commands or unbounded
  *     actuator drive requests.
  */
+
+#ifndef SPRAYSHARK_MOVEMENT_H
+#define SPRAYSHARK_MOVEMENT_H
+
+void movementInit();
+void movementActuatorLeft();
+void movementActuatorRight();
+void movementActuatorStop();
+
+#endif

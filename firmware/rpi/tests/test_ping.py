@@ -63,9 +63,9 @@ def test_ping_rejects_unexpected_response(monkeypatch) -> None:
 @pytest.mark.parametrize(
     ("direction", "expected_command", "response"),
     [
-        ("LEFT", b"ACTUATOR,LEFT\n", b"MOCK_ACTUATOR,MOVING_LEFT\n"),
-        ("RIGHT", b"ACTUATOR,RIGHT\n", b"MOCK_ACTUATOR,MOVING_RIGHT\n"),
-        ("STOP", b"ACTUATOR,STOP\n", b"MOCK_ACTUATOR,STOPPED\n"),
+        ("LEFT", b"LEFT\n", b"ACTUATOR_LEFT\n"),
+        ("RIGHT", b"RIGHT\n", b"ACTUATOR_RIGHT\n"),
+        ("STOP", b"STOP\n", b"STOPPED\n"),
     ],
 )
 def test_actuator_command_returns_esp32_confirmation(
@@ -96,7 +96,7 @@ def test_actuator_command_rejects_invalid_direction(monkeypatch) -> None:
 
 
 def test_actuator_command_rejects_unexpected_confirmation(monkeypatch) -> None:
-    connection = FakeSerial(b"MOCK_ACTUATOR,STOPPED\n")
+    connection = FakeSerial(b"STOPPED\n")
     monkeypatch.setattr(
         "firmware.rpi.components.esp32_interface.serial.Serial",
         lambda **kwargs: connection,
@@ -131,6 +131,41 @@ def test_robot_controller_forwards_actuator_command() -> None:
     assert controller.set_actuator("LEFT") == "MOCK_ACTUATOR,LEFT"
 
 
+@pytest.mark.parametrize(
+    ("direction", "expected_command", "response"),
+    [
+        ("FORWARD", b"FORWARD\n", b"MOVING_FORWARD\n"),
+        ("BACKWARD", b"BACKWARD\n", b"MOVING_BACKWARD\n"),
+        ("STOP", b"STOP\n", b"STOPPED\n"),
+    ],
+)
+def test_movement_command_returns_esp32_confirmation(
+    monkeypatch, direction, expected_command, response
+) -> None:
+    connection = FakeSerial(response)
+    monkeypatch.setattr(
+        "firmware.rpi.components.esp32_interface.serial.Serial",
+        lambda **kwargs: connection,
+    )
+    interface = ESP32Interface("/dev/ttyACM0")
+
+    assert interface.set_movement(direction) == response.decode().strip()
+    assert connection.writes == [expected_command]
+
+
+def test_movement_command_rejects_invalid_direction(monkeypatch) -> None:
+    connection = FakeSerial()
+    monkeypatch.setattr(
+        "firmware.rpi.components.esp32_interface.serial.Serial",
+        lambda **kwargs: connection,
+    )
+    interface = ESP32Interface("/dev/ttyACM0")
+
+    with pytest.raises(ValueError, match="Unsupported movement command"):
+        interface.set_movement("LEFT")
+    assert connection.writes == []
+
+
 def test_main_defaults_to_expected_esp32_port(monkeypatch) -> None:
     opened_ports = []
 
@@ -151,6 +186,9 @@ def test_main_defaults_to_expected_esp32_port(monkeypatch) -> None:
         def initialize(self) -> None:
             pass
 
+        def set_movement(self, direction: str) -> str:
+            return "STOPPED"
+
     monkeypatch.setattr("sys.argv", ["main.py"])
     monkeypatch.delenv("SPRAYSHARK_SERIAL_PORT", raising=False)
     monkeypatch.setattr("builtins.input", lambda prompt: "quit")
@@ -166,9 +204,12 @@ def test_main_sends_terminal_commands_and_reports_responses(
 ) -> None:
     connection = FakeSerial(
         b"PONG\n",
-        b"MOCK_ACTUATOR,MOVING_LEFT\n",
-        b"MOCK_ACTUATOR,MOVING_RIGHT\n",
-        b"MOCK_ACTUATOR,STOPPED\n",
+        b"MOVING_FORWARD\n",
+        b"MOVING_BACKWARD\n",
+        b"ACTUATOR_LEFT\n",
+        b"ACTUATOR_RIGHT\n",
+        b"STOPPED\n",
+        b"STOPPED\n",
     )
     monkeypatch.setattr(
         "firmware.rpi.components.esp32_interface.serial.Serial",
@@ -176,19 +217,23 @@ def test_main_sends_terminal_commands_and_reports_responses(
     )
     monkeypatch.setattr("sys.argv", ["main.py"])
     monkeypatch.delenv("SPRAYSHARK_SERIAL_PORT", raising=False)
-    commands = iter(["left", "RIGHT", "stop", "quit"])
+    commands = iter(["F", "B", "L", "R", "STOP", "QUIT"])
     monkeypatch.setattr("builtins.input", lambda prompt: next(commands))
 
     assert rpi_main.main() == 0
 
     assert connection.writes == [
         b"PING\n",
-        b"ACTUATOR,LEFT\n",
-        b"ACTUATOR,RIGHT\n",
-        b"ACTUATOR,STOP\n",
+        b"FORWARD\n",
+        b"BACKWARD\n",
+        b"LEFT\n",
+        b"RIGHT\n",
+        b"STOP\n",
+        b"STOP\n",
     ]
     assert connection.closed
     output = capsys.readouterr().out
-    assert "ESP32: MOCK_ACTUATOR,MOVING_LEFT" in output
-    assert "ESP32: MOCK_ACTUATOR,MOVING_RIGHT" in output
-    assert "ESP32: MOCK_ACTUATOR,STOPPED" in output
+    assert "ESP32: MOVING_FORWARD" in output
+    assert "ESP32: MOVING_BACKWARD" in output
+    assert "ESP32: ACTUATOR_LEFT" in output
+    assert "ESP32: ACTUATOR_RIGHT" in output

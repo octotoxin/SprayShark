@@ -29,3 +29,12 @@
  *     Safety interfaces must allow critical protective actions to occur
  *     independently of the Raspberry Pi application.
  */
+
+#ifndef SPRAYSHARK_SAFETY_H
+#define SPRAYSHARK_SAFETY_H
+
+void safetyInit();
+void safetyUpdateCommandActivity();
+void safetyProcess();
+
+#endif

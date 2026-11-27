@@ -14,5 +14,5 @@
 | GPIO 5 | IBT-2 L_EN | Enable left bridge |
 | GPIO 6 | IBT-2 R_IS, after checking signal circuitry | Extend-side current sensing |
 | GPIO 7 | IBT-2 L_IS, after checking signal circuitry | Retract-side current sensing |
-| GPIO 8 | Relay/MOSFET control input | Spray pump ON/OFF |
+| GPIO 47 | Relay/MOSFET control input | Spray pump ON/OFF |
 | GND | IBT-2 logic GND and pump-driver control GND | Shared signal reference |

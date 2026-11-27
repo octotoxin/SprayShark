@@ -41,7 +41,10 @@ class ESP32Connection(Protocol):
         """Verify that the ESP32 responds to a ping."""
 
     def set_actuator(self, direction: str) -> str:
-        """Request a mock actuator action and return the ESP32 response."""
+        """Request an actuator action and return the ESP32 response."""
+
+    def set_movement(self, direction: str) -> str:
+        """Request a drive-motor action and return the ESP32 response."""
 
 
 class RobotController:
@@ -55,5 +58,9 @@ class RobotController:
         self._esp32.ping()
 
     def set_actuator(self, direction: str) -> str:
-        """Request a mock actuator action through the ESP32 interface."""
+        """Request an actuator action through the ESP32 interface."""
         return self._esp32.set_actuator(direction)
+
+    def set_movement(self, direction: str) -> str:
+        """Request forward, backward, or stopped drive-motor movement."""
+        return self._esp32.set_movement(direction)

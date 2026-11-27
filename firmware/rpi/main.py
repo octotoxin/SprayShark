@@ -55,7 +55,8 @@ def main() -> int:
             controller = RobotController(esp32)
             controller.initialize()
             print("ESP32 ping succeeded.")
-            print("Enter LEFT, RIGHT, STOP, or QUIT.")
+            print("Enter F (forward), B (backward), L (left actuator),")
+            print("R (right actuator), STOP, or QUIT.")
 
             while True:
                 try:
@@ -65,13 +66,36 @@ def main() -> int:
                     break
 
                 if command in ("QUIT", "EXIT"):
+                    try:
+                        controller.set_movement("STOP")
+                    except (OSError, TimeoutError, RuntimeError):
+                        pass
                     break
-                if command not in ("LEFT", "RIGHT", "STOP"):
-                    print("Invalid command. Enter LEFT, RIGHT, STOP, or QUIT.")
+                aliases = {
+                    "F": "FORWARD",
+                    "FORWARD": "FORWARD",
+                    "B": "BACKWARD",
+                    "BACKWARD": "BACKWARD",
+                    "L": "LEFT",
+                    "LEFT": "LEFT",
+                    "R": "RIGHT",
+                    "RIGHT": "RIGHT",
+                    "S": "STOP",
+                    "STOP": "STOP",
+                }
+                if command not in aliases:
+                    print(
+                        "Invalid command. Enter F, B, L, R, STOP, or QUIT."
+                    )
                     continue
 
+                command = aliases[command]
+
                 try:
-                    response = controller.set_actuator(command)
+                    if command in ("FORWARD", "BACKWARD", "STOP"):
+                        response = controller.set_movement(command)
+                    else:
+                        response = controller.set_actuator(command)
                 except (OSError, TimeoutError, RuntimeError) as error:
                     print(f"ESP32 command failed: {error}")
                     continue

@@ -34,6 +34,9 @@
  */
 
 #include "communication.h"
+#include "movement.h"
+#include "roboclaw.h"
+#include "safety.h"
 
 #include <Arduino.h>
 
@@ -45,14 +48,29 @@ bool discardUntilNewline = false;
 
 void processCommand() {
     commandBuffer[commandLength] = '\0';
+    safetyUpdateCommandActivity();
+
     if (strcmp(commandBuffer, "PING") == 0) {
         Serial.println("PONG");
-    } else if (strcmp(commandBuffer, "ACTUATOR,LEFT") == 0) {
-        Serial.println("MOCK_ACTUATOR,MOVING_LEFT");
-    } else if (strcmp(commandBuffer, "ACTUATOR,RIGHT") == 0) {
-        Serial.println("MOCK_ACTUATOR,MOVING_RIGHT");
-    } else if (strcmp(commandBuffer, "ACTUATOR,STOP") == 0) {
-        Serial.println("MOCK_ACTUATOR,STOPPED");
+    } else if (strcmp(commandBuffer, "FORWARD") == 0) {
+        roboclawForward();
+        Serial.println("MOVING_FORWARD");
+    } else if (strcmp(commandBuffer, "BACKWARD") == 0) {
+        roboclawBackward();
+        Serial.println("MOVING_BACKWARD");
+    } else if (strcmp(commandBuffer, "LEFT") == 0 ||
+               strcmp(commandBuffer, "ACTUATOR,LEFT") == 0) {
+        movementActuatorLeft();
+        Serial.println("ACTUATOR_LEFT");
+    } else if (strcmp(commandBuffer, "RIGHT") == 0 ||
+               strcmp(commandBuffer, "ACTUATOR,RIGHT") == 0) {
+        movementActuatorRight();
+        Serial.println("ACTUATOR_RIGHT");
+    } else if (strcmp(commandBuffer, "STOP") == 0 ||
+               strcmp(commandBuffer, "ACTUATOR,STOP") == 0) {
+        roboclawStop();
+        movementActuatorStop();
+        Serial.println("STOPPED");
     }
     commandLength = 0;
 }

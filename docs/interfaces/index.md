@@ -12,9 +12,9 @@ Do not assume that different communication paths use the same protocol.
 
 | Interface | Connected components | Specification | Status |
 |---|---|---|---|
-| Bluetooth / Dabble | Operator application ↔ Raspberry Pi | `bluetooth-dabble.md` | Existing behavior to document and verify |
-| USB serial | Raspberry Pi ↔ ESP32 | `pi-esp32-serial.md` | Verify the protocol used by the current application |
-| Motor-controller serial | ESP32 ↔ RoboClaw | `esp32-roboclaw.md` | Existing configuration and behavior to document and verify |
+| Bluetooth / Dabble | Operator application ↔ Raspberry Pi | [`dabble_bluetooth.md`](dabble_bluetooth.md) | Existing behavior to document and verify |
+| USB serial | Raspberry Pi ↔ ESP32 | [`pi_esp32_serial.md`](pi_esp32_serial.md) | Verify the protocol used by the current application |
+| Motor-controller serial | ESP32 ↔ RoboClaw | [`esp32_roboclaw.md`](esp32_roboclaw.md) | Existing configuration and behavior to document and verify |
 
 The listed specifications may be created incrementally. Their contents must be based on the actual implementation and verified hardware configuration, not assumed behavior.
 

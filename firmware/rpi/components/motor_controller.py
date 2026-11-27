@@ -37,3 +37,28 @@ Safety:
     The ESP32 must independently enforce command timeouts and safe
     motor-stop behavior if commands stop arriving.
 """
+
+
+class MotorController:
+    """Send validated movement and actuator requests to the ESP32."""
+
+    MOVEMENT_COMMANDS = {"FORWARD", "BACKWARD", "STOP"}
+    ACTUATOR_COMMANDS = {"LEFT", "RIGHT", "STOP"}
+
+    def __init__(self, esp32) -> None:
+        self._esp32 = esp32
+
+    def set_movement(self, direction: str) -> str:
+        direction = direction.upper()
+        if direction not in self.MOVEMENT_COMMANDS:
+            raise ValueError(f"Unsupported movement command: {direction!r}")
+        return self._esp32.set_movement(direction)
+
+    def set_actuator(self, direction: str) -> str:
+        direction = direction.upper()
+        if direction not in self.ACTUATOR_COMMANDS:
+            raise ValueError(f"Unsupported actuator command: {direction!r}")
+        return self._esp32.set_actuator(direction)
+
+    def stop_all(self) -> str:
+        return self._esp32.set_movement("STOP")

@@ -33,11 +33,18 @@
  */
 
 #include "communication.h"
+#include "movement.h"
+#include "roboclaw.h"
+#include "safety.h"
 
 void setup() {
+    movementInit();
+    roboclawInit();
+    safetyInit();
     communicationInit();
 }
 
 void loop() {
     communicationProcess();
+    safetyProcess();
 }
