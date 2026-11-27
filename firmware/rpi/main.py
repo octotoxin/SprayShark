@@ -88,7 +88,7 @@ async def run_dabble(port: str) -> None:
 
         try:
             await bluetooth.start()
-            print("Dabble BLE is ready. Use the D-pad to move the robot.")
+            print("Use the D-pad to move the robot.")
             while True:
                 if await bluetooth.is_connected():
                     direction = gamepad_input.direction()

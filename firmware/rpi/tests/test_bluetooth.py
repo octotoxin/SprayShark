@@ -140,14 +140,16 @@ def test_refreshing_same_actuator_direction_does_not_stop_it() -> None:
     assert controller.commands == [("actuator", "LEFT")]
 
 
-def test_ble_uart_write_characteristic_feeds_gamepad_parser(monkeypatch) -> None:
+def test_ble_uart_write_characteristic_feeds_gamepad_parser(
+    monkeypatch, capsys
+) -> None:
     created_servers = []
 
     class FakeServer:
         def __init__(self, **kwargs) -> None:
             self.characteristics = []
             self.stopped = False
-            self.connected = True
+            self.connected = False
             created_servers.append(self)
 
         async def add_new_service(self, service_uuid: str) -> None:
@@ -164,6 +166,12 @@ def test_ble_uart_write_characteristic_feeds_gamepad_parser(monkeypatch) -> None
 
         async def is_connected(self) -> bool:
             return self.connected
+
+        def on_subscribe(self, characteristic, session) -> None:
+            pass
+
+        def on_unsubscribe(self, characteristic, session) -> None:
+            pass
 
     fake_bless = ModuleType("bless")
     fake_bless.BlessServer = FakeServer
@@ -182,22 +190,29 @@ def test_ble_uart_write_characteristic_feeds_gamepad_parser(monkeypatch) -> None
     asyncio.run(server.start())
 
     active_server = created_servers[0]
-    assert asyncio.run(server.is_connected())
     active_server.write_request_func(
         SimpleNamespace(uuid="6E400002-B5A3-F393-E0A9-E50E24DCCA9E"),
         gamepad_frame(0x04),
+        SimpleNamespace(central_id="test-central"),
     )
+    assert asyncio.run(server.is_connected())
     assert gamepad.direction() == "LEFT"
 
     active_server.write_request_func(
         SimpleNamespace(uuid="6E400003-B5A3-F393-E0A9-E50E24DCCA9E"),
         gamepad_frame(0x08),
+        SimpleNamespace(central_id="test-central"),
     )
     assert gamepad.direction() == "LEFT"
 
-    active_server.connected = False
+    active_server.on_unsubscribe(None, None)
     assert not asyncio.run(server.is_connected())
+    assert gamepad.direction() == "STOP"
 
     asyncio.run(server.stop())
     assert active_server.stopped
     assert not asyncio.run(server.is_connected())
+    assert capsys.readouterr().out.splitlines() == [
+        "Advertising over BLE",
+        "Connected over BLE",
+    ]

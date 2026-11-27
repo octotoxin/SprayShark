@@ -168,6 +168,8 @@ class DabbleBLEServer:
     def __init__(self, gamepad_input: DabbleGamepadInput) -> None:
         self._gamepad_input = gamepad_input
         self._server: Optional[Any] = None
+        self._connected = False
+        self._subscribed = False
 
     async def start(self) -> None:
         from bless import (
@@ -178,6 +180,8 @@ class DabbleBLEServer:
 
         server = BlessServer(name=_BLE_NAME, loop=asyncio.get_running_loop())
         server.write_request_func = self._on_write
+        server.on_subscribe = self._on_subscribe
+        server.on_unsubscribe = self._on_unsubscribe
         await server.add_new_service(_UART_SERVICE_UUID)
         await server.add_new_characteristic(
             _UART_SERVICE_UUID,
@@ -195,6 +199,7 @@ class DabbleBLEServer:
         )
         await server.start()
         self._server = server
+        print("Advertising over BLE")
 
     async def stop(self) -> None:
         if self._server is not None:
@@ -204,8 +209,30 @@ class DabbleBLEServer:
     async def is_connected(self) -> bool:
         if self._server is None:
             return False
-        return await self._server.is_connected()
+        if await self._server.is_connected():
+            self._mark_connected()
+        elif self._subscribed:
+            self._mark_disconnected()
+        return self._connected
 
-    def _on_write(self, characteristic: Any, value: Any, **kwargs: Any) -> None:
+    def _on_write(self, characteristic: Any, value: Any, _request: Any) -> None:
         if str(characteristic.uuid).lower() == _UART_RX_UUID.lower():
+            self._mark_connected()
             self._gamepad_input.receive(bytes(value))
+
+    def _on_subscribe(self, characteristic: Any, session: Any) -> None:
+        self._subscribed = True
+        self._mark_connected()
+
+    def _on_unsubscribe(self, characteristic: Any, session: Any) -> None:
+        self._subscribed = False
+        self._mark_disconnected()
+
+    def _mark_connected(self) -> None:
+        if not self._connected:
+            self._connected = True
+            print("Connected over BLE")
+
+    def _mark_disconnected(self) -> None:
+        self._connected = False
+        self._gamepad_input.reset()
