@@ -185,7 +185,7 @@ class DabbleBLEServer:
             _UART_RX_UUID,
             GATTCharacteristicProperties.write,
             None,
-            GATTAttributePermissions.writable,
+            GATTAttributePermissions.writeable,
         )
         await server.start()
         self._server = server

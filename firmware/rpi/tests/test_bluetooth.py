@@ -90,7 +90,7 @@ def test_ble_uart_write_characteristic_feeds_gamepad_parser(monkeypatch) -> None
     fake_bless.BlessServer = FakeServer
     fake_bless.GATTAttributePermissions = SimpleNamespace(
         readable=object(),
-        writable=object(),
+        writeable=object(),
     )
     fake_bless.GATTCharacteristicProperties = SimpleNamespace(
         notify=object(),
