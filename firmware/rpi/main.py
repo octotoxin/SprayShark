@@ -43,19 +43,38 @@ else:
     from robot_controller import RobotController
 
 
-_ACTUATOR_REFRESH_SECONDS = 0.5
+_COMMAND_REFRESH_SECONDS = 0.5
 
 
-def _actuator_command_due(
+def _direction_command_due(
     direction: str,
     last_command: str,
     last_command_time: float,
     now: float,
 ) -> bool:
     return direction != last_command or (
-        direction in ("LEFT", "RIGHT")
-        and now - last_command_time >= _ACTUATOR_REFRESH_SECONDS
+        direction != "STOP"
+        and now - last_command_time >= _COMMAND_REFRESH_SECONDS
     )
+
+
+def _dispatch_dabble_direction(
+    controller: RobotController,
+    direction: str,
+    previous_direction: str,
+) -> None:
+    previous_is_actuator = previous_direction in ("LEFT", "RIGHT")
+    direction_is_actuator = direction in ("LEFT", "RIGHT")
+    if (
+        direction != "STOP"
+        and previous_direction != "STOP"
+        and previous_is_actuator != direction_is_actuator
+    ):
+        controller.set_movement("STOP")
+    if direction in ("LEFT", "RIGHT"):
+        controller.set_actuator(direction)
+    else:
+        controller.set_movement(direction)
 
 
 async def run_dabble(port: str) -> None:
@@ -69,14 +88,20 @@ async def run_dabble(port: str) -> None:
 
         try:
             await bluetooth.start()
-            print("Dabble BLE is ready. Hold Left or Right to move the actuator.")
+            print("Dabble BLE is ready. Use the D-pad to move the robot.")
             while True:
-                direction = gamepad_input.direction()
+                if await bluetooth.is_connected():
+                    direction = gamepad_input.direction()
+                else:
+                    gamepad_input.reset()
+                    direction = "STOP"
                 now = time.monotonic()
-                if _actuator_command_due(
+                if _direction_command_due(
                     direction, last_command, last_command_time, now
                 ):
-                    controller.set_actuator(direction)
+                    _dispatch_dabble_direction(
+                        controller, direction, last_command
+                    )
                     last_command = direction
                     last_command_time = now
                 await asyncio.sleep(0.05)

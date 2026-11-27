@@ -38,7 +38,6 @@ Implementation note:
 """
 
 import asyncio
-import time
 from typing import Any, Optional
 
 
@@ -54,16 +53,14 @@ _DABBLE_END = 0x00
 _MAX_ARGUMENTS = 8
 _MAX_ARGUMENT_LENGTH = 64
 _MAX_FRAME_LENGTH = 4 + _MAX_ARGUMENTS * (_MAX_ARGUMENT_LENGTH + 1) + 1
-_INPUT_TIMEOUT_SECONDS = 1.0
 
 
 class DabbleGamepadInput:
-    """Parse Dabble frames and expose a stale-safe directional state."""
+    """Parse Dabble frames and retain the latest button state."""
 
     def __init__(self) -> None:
         self._buffer = bytearray()
         self._direction = "STOP"
-        self._last_gamepad_frame: Optional[float] = None
 
     def receive(self, data: bytes) -> None:
         for value in data:
@@ -130,15 +127,13 @@ class DabbleGamepadInput:
                     self._update_gamepad(function_id, arguments)
 
     def direction(self) -> str:
-        if (
-            self._last_gamepad_frame is None
-            or time.monotonic() - self._last_gamepad_frame >= _INPUT_TIMEOUT_SECONDS
-        ):
-            return "STOP"
         return self._direction
 
+    def reset(self) -> None:
+        self._buffer.clear()
+        self._direction = "STOP"
+
     def _update_gamepad(self, function_id: int, arguments: list[bytes]) -> None:
-        self._last_gamepad_frame = time.monotonic()
         if (
             function_id != _GAMEPAD_DIGITAL_FUNCTION_ID
             or len(arguments) != 1
@@ -148,12 +143,23 @@ class DabbleGamepadInput:
             return
 
         dpad_buttons = arguments[0][1]
-        left_pressed = bool(dpad_buttons & 0x04)
-        right_pressed = bool(dpad_buttons & 0x08)
-        if left_pressed == right_pressed:
+        if dpad_buttons & 0xF0:
             self._direction = "STOP"
-        else:
-            self._direction = "LEFT" if left_pressed else "RIGHT"
+            return
+
+        pressed_directions = [
+            direction
+            for mask, direction in (
+                (0x01, "FORWARD"),
+                (0x02, "BACKWARD"),
+                (0x04, "LEFT"),
+                (0x08, "RIGHT"),
+            )
+            if dpad_buttons & mask
+        ]
+        self._direction = (
+            pressed_directions[0] if len(pressed_directions) == 1 else "STOP"
+        )
 
 
 class DabbleBLEServer:
@@ -194,6 +200,11 @@ class DabbleBLEServer:
         if self._server is not None:
             await self._server.stop()
             self._server = None
+
+    async def is_connected(self) -> bool:
+        if self._server is None:
+            return False
+        return await self._server.is_connected()
 
     def _on_write(self, characteristic: Any, value: Any, **kwargs: Any) -> None:
         if str(characteristic.uuid).lower() == _UART_RX_UUID.lower():

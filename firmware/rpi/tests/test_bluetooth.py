@@ -1,9 +1,13 @@
 import asyncio
 import sys
+import time
 from types import ModuleType, SimpleNamespace
 
 from firmware.rpi.components.bluetooth import DabbleBLEServer, DabbleGamepadInput
-from firmware.rpi.main import _actuator_command_due
+from firmware.rpi.main import (
+    _direction_command_due,
+    _dispatch_dabble_direction,
+)
 
 
 def gamepad_frame(dpad_buttons: int) -> bytes:
@@ -20,31 +24,37 @@ def test_gamepad_parser_handles_partial_and_concatenated_frames() -> None:
     assert gamepad.direction() == "RIGHT"
 
 
-def test_gamepad_release_stops_and_both_buttons_do_not_move() -> None:
+def test_gamepad_maps_dpad_and_ambiguous_buttons_to_safe_states() -> None:
+    gamepad = DabbleGamepadInput()
+    for dpad_buttons, expected in (
+        (0x00, "STOP"),
+        (0x01, "FORWARD"),
+        (0x02, "BACKWARD"),
+        (0x04, "LEFT"),
+        (0x08, "RIGHT"),
+        (0x05, "STOP"),
+        (0x0C, "STOP"),
+        (0x10, "STOP"),
+    ):
+        gamepad.receive(gamepad_frame(dpad_buttons))
+        assert gamepad.direction() == expected
+
+
+def test_held_direction_does_not_expire_without_a_release_frame() -> None:
     gamepad = DabbleGamepadInput()
 
     gamepad.receive(gamepad_frame(0x04))
+    time.sleep(2.1)
+
     assert gamepad.direction() == "LEFT"
 
-    gamepad.receive(gamepad_frame(0x00))
-    assert gamepad.direction() == "STOP"
 
-    gamepad.receive(gamepad_frame(0x0C))
-    assert gamepad.direction() == "STOP"
-
-
-def test_gamepad_input_stops_when_packets_go_stale(monkeypatch) -> None:
-    now = [10.0]
-    monkeypatch.setattr(
-        "firmware.rpi.components.bluetooth.time.monotonic",
-        lambda: now[0],
-    )
+def test_reset_after_disconnect_requires_a_new_button_frame() -> None:
     gamepad = DabbleGamepadInput()
-
     gamepad.receive(gamepad_frame(0x08))
-    assert gamepad.direction() == "RIGHT"
 
-    now[0] += 1.0
+    gamepad.reset()
+
     assert gamepad.direction() == "STOP"
 
 
@@ -57,12 +67,77 @@ def test_gamepad_parser_resynchronizes_after_invalid_frame() -> None:
 
 
 def test_held_direction_is_refreshed_but_stop_is_not_repeated() -> None:
-    assert _actuator_command_due("LEFT", "STOP", 0.0, 0.0)
-    assert not _actuator_command_due("LEFT", "LEFT", 0.0, 0.49)
-    assert _actuator_command_due("LEFT", "LEFT", 0.0, 0.5)
-    assert _actuator_command_due("RIGHT", "LEFT", 0.5, 0.6)
-    assert _actuator_command_due("STOP", "RIGHT", 0.6, 0.7)
-    assert not _actuator_command_due("STOP", "STOP", 0.0, 10.0)
+    assert _direction_command_due("LEFT", "STOP", 0.0, 0.0)
+    assert not _direction_command_due("LEFT", "LEFT", 0.0, 0.49)
+    assert _direction_command_due("LEFT", "LEFT", 0.0, 0.5)
+    assert _direction_command_due("FORWARD", "FORWARD", 0.0, 0.5)
+    assert _direction_command_due("RIGHT", "LEFT", 0.5, 0.6)
+    assert _direction_command_due("STOP", "RIGHT", 0.6, 0.7)
+    assert not _direction_command_due("STOP", "STOP", 0.0, 10.0)
+
+
+def test_dabble_direction_dispatches_to_motors_or_actuator() -> None:
+    class FakeController:
+        def __init__(self) -> None:
+            self.commands = []
+
+        def set_actuator(self, direction: str) -> None:
+            self.commands.append(("actuator", direction))
+
+        def set_movement(self, direction: str) -> None:
+            self.commands.append(("movement", direction))
+
+    controller = FakeController()
+    _dispatch_dabble_direction(controller, "FORWARD", "STOP")
+    _dispatch_dabble_direction(controller, "BACKWARD", "STOP")
+    _dispatch_dabble_direction(controller, "LEFT", "STOP")
+    _dispatch_dabble_direction(controller, "RIGHT", "STOP")
+    _dispatch_dabble_direction(controller, "STOP", "RIGHT")
+
+    assert controller.commands == [
+        ("movement", "FORWARD"),
+        ("movement", "BACKWARD"),
+        ("actuator", "LEFT"),
+        ("actuator", "RIGHT"),
+        ("movement", "STOP"),
+    ]
+
+
+def test_switching_from_actuator_to_drive_stops_previous_output() -> None:
+    class FakeController:
+        def __init__(self) -> None:
+            self.commands = []
+
+        def set_actuator(self, direction: str) -> None:
+            self.commands.append(("actuator", direction))
+
+        def set_movement(self, direction: str) -> None:
+            self.commands.append(("movement", direction))
+
+    controller = FakeController()
+    _dispatch_dabble_direction(controller, "FORWARD", "LEFT")
+
+    assert controller.commands == [
+        ("movement", "STOP"),
+        ("movement", "FORWARD"),
+    ]
+
+
+def test_refreshing_same_actuator_direction_does_not_stop_it() -> None:
+    class FakeController:
+        def __init__(self) -> None:
+            self.commands = []
+
+        def set_actuator(self, direction: str) -> None:
+            self.commands.append(("actuator", direction))
+
+        def set_movement(self, direction: str) -> None:
+            self.commands.append(("movement", direction))
+
+    controller = FakeController()
+    _dispatch_dabble_direction(controller, "LEFT", "LEFT")
+
+    assert controller.commands == [("actuator", "LEFT")]
 
 
 def test_ble_uart_write_characteristic_feeds_gamepad_parser(monkeypatch) -> None:
@@ -72,6 +147,7 @@ def test_ble_uart_write_characteristic_feeds_gamepad_parser(monkeypatch) -> None
         def __init__(self, **kwargs) -> None:
             self.characteristics = []
             self.stopped = False
+            self.connected = True
             created_servers.append(self)
 
         async def add_new_service(self, service_uuid: str) -> None:
@@ -85,6 +161,9 @@ def test_ble_uart_write_characteristic_feeds_gamepad_parser(monkeypatch) -> None
 
         async def stop(self) -> None:
             self.stopped = True
+
+        async def is_connected(self) -> bool:
+            return self.connected
 
     fake_bless = ModuleType("bless")
     fake_bless.BlessServer = FakeServer
@@ -103,6 +182,7 @@ def test_ble_uart_write_characteristic_feeds_gamepad_parser(monkeypatch) -> None
     asyncio.run(server.start())
 
     active_server = created_servers[0]
+    assert asyncio.run(server.is_connected())
     active_server.write_request_func(
         SimpleNamespace(uuid="6E400002-B5A3-F393-E0A9-E50E24DCCA9E"),
         gamepad_frame(0x04),
@@ -115,5 +195,9 @@ def test_ble_uart_write_characteristic_feeds_gamepad_parser(monkeypatch) -> None
     )
     assert gamepad.direction() == "LEFT"
 
+    active_server.connected = False
+    assert not asyncio.run(server.is_connected())
+
     asyncio.run(server.stop())
     assert active_server.stopped
+    assert not asyncio.run(server.is_connected())
