@@ -29,7 +29,7 @@ Related modules:
     - components/bluetooth.py: Receives and decodes phone input.
     - components/esp32_interface.py: Communicates with the ESP32.
     - ESP32 communication.cpp: Parses incoming commands.
-    - ESP32 movement.cpp: Implements actuator hardware control.
+    - ESP32 actuator.cpp: Implements actuator hardware control.
 
 Safety:
     This module provides supplementary protection and must not be the

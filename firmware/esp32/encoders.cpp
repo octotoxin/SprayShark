@@ -21,7 +21,7 @@
  * Related modules:
  *     - encoders.h: Declares the encoder interface.
  *     - esp32.ino: Initializes and updates encoder processing.
- *     - movement.cpp: May consume feedback for movement control.
+ *     - actuator.cpp: May consume actuator feedback.
  *
  * Safety:
  *     Use the correct interrupt or polling strategy for the selected

@@ -21,7 +21,7 @@
  * Related modules:
  *     - safety.cpp: Implements safety monitoring.
  *     - communication.cpp: Reports valid command activity.
- *     - movement.cpp: Provides actuator stop operations.
+ *     - actuator.cpp: Provides actuator stop operations.
  *     - spraying.cpp: Provides pump shutdown operations.
  *     - esp32.ino: Initializes and periodically updates safety monitoring.
  *

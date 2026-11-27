@@ -23,7 +23,7 @@
  * Related modules:
  *     - safety.h: Declares the safety interface.
  *     - communication.cpp: Supplies valid command activity.
- *     - movement.cpp: Implements actuator stopping.
+ *     - actuator.cpp: Implements actuator stopping.
  *     - spraying.cpp: Implements pump shutdown.
  *     - esp32.ino: Runs periodic safety checks.
  *
@@ -37,7 +37,7 @@
 
 #include "safety.h"
 
-#include "movement.h"
+#include "actuator.h"
 #include "roboclaw.h"
 
 #include <Arduino.h>
@@ -60,7 +60,7 @@ void safetyUpdateCommandActivity() {
 
 void safetyProcess() {
     if (!timedOut && millis() - lastCommandMillis >= COMMAND_TIMEOUT_MS) {
-        movementActuatorStop();
+        actuatorStop();
         roboclawStop();
         timedOut = true;
     }

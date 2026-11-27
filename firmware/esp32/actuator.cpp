@@ -13,7 +13,7 @@
  *     - Drive the actuator left or right on request.
  *     - Stop actuator drive outputs when STOP is requested.
  *     - Apply validated PWM values and direction transitions.
- *     - Provide the functions declared in movement.h.
+ *     - Provide the functions declared in actuator.h.
  *
  * Design:
  *     This module owns steering actuator hardware control. It does not
@@ -22,7 +22,7 @@
  *     if the robot's drive hardware requires separate control logic.
  *
  * Related modules:
- *     - movement.h: Declares the movement interface.
+ *     - actuator.h: Declares the actuator interface.
  *     - communication.cpp: Dispatches actuator commands.
  *     - safety.cpp: Coordinates timeout and fault-related stops.
  *     - esp32.ino: Initializes movement control.
@@ -35,7 +35,7 @@
  *     without verifying board-specific constraints.
  */
 
-#include "movement.h"
+#include "actuator.h"
 
 #include <Arduino.h>
 
@@ -51,7 +51,7 @@ void stopActuatorOutputs() {
 }
 }  // namespace
 
-void movementInit() {
+void actuatorInit() {
     pinMode(RPWM_PIN, OUTPUT);
     pinMode(LPWM_PIN, OUTPUT);
     pinMode(R_EN_PIN, OUTPUT);
@@ -62,16 +62,16 @@ void movementInit() {
     digitalWrite(L_EN_PIN, HIGH);
 }
 
-void movementActuatorLeft() {
+void actuatorLeft() {
     stopActuatorOutputs();
     digitalWrite(LPWM_PIN, HIGH);
 }
 
-void movementActuatorRight() {
+void actuatorRight() {
     stopActuatorOutputs();
     digitalWrite(RPWM_PIN, HIGH);
 }
 
-void movementActuatorStop() {
+void actuatorStop() {
     stopActuatorOutputs();
 }

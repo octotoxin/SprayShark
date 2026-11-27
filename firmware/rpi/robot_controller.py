@@ -26,7 +26,7 @@ Related modules:
     - main.py: Application entry point and lifecycle management.
     - components/bluetooth.py: Bluetooth connection and button decoding.
     - components/esp32_interface.py: USB serial communication with ESP32.
-    - ESP32 firmware movement.cpp: Actuator hardware control.
+    - ESP32 firmware actuator.cpp: Actuator hardware control.
 
 Safety:
     The ESP32 must independently enforce actuator stop behavior if

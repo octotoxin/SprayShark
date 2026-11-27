@@ -30,7 +30,7 @@ Related modules:
     - robot_controller.py: Determines which robot commands to send.
     - components/bluetooth.py: Receives and decodes phone input.
     - ESP32 communication.cpp: Receives and parses serial commands.
-    - ESP32 movement.cpp: Implements actuator hardware control.
+    - ESP32 actuator.cpp: Implements actuator hardware control.
 
 Safety:
     Sending STOP during shutdown is best-effort only. The ESP32 must

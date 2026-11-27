@@ -23,7 +23,7 @@
  * Related modules:
  *     - communication.h: Declares the communication interface.
  *     - esp32.ino: Calls communication initialization and processing.
- *     - movement.cpp: Implements steering actuator control.
+ *     - actuator.cpp: Implements steering actuator control.
  *     - spraying.cpp: Implements pump control.
  *     - safety.cpp: Uses command-freshness information for safety checks.
  *
@@ -34,7 +34,7 @@
  */
 
 #include "communication.h"
-#include "movement.h"
+#include "actuator.h"
 #include "roboclaw.h"
 #include "safety.h"
 
@@ -60,16 +60,16 @@ void processCommand() {
         Serial.println("MOVING_BACKWARD");
     } else if (strcmp(commandBuffer, "LEFT") == 0 ||
                strcmp(commandBuffer, "ACTUATOR,LEFT") == 0) {
-        movementActuatorLeft();
+        actuatorLeft();
         Serial.println("ACTUATOR_LEFT");
     } else if (strcmp(commandBuffer, "RIGHT") == 0 ||
                strcmp(commandBuffer, "ACTUATOR,RIGHT") == 0) {
-        movementActuatorRight();
+        actuatorRight();
         Serial.println("ACTUATOR_RIGHT");
     } else if (strcmp(commandBuffer, "STOP") == 0 ||
                strcmp(commandBuffer, "ACTUATOR,STOP") == 0) {
         roboclawStop();
-        movementActuatorStop();
+        actuatorStop();
         Serial.println("STOPPED");
     }
     commandLength = 0;

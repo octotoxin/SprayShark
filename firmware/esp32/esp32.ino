@@ -21,7 +21,7 @@
  *
  * Related modules:
  *     - communication.cpp: Receives and dispatches commands.
- *     - movement.cpp: Controls the steering actuator.
+ *     - actuator.cpp: Controls the steering actuator.
  *     - safety.cpp: Implements firmware safety monitoring.
  *     - encoders.cpp: Reads encoder feedback.
  *     - spraying.cpp: Controls the spray pump.
@@ -33,12 +33,12 @@
  */
 
 #include "communication.h"
-#include "movement.h"
+#include "actuator.h"
 #include "roboclaw.h"
 #include "safety.h"
 
 void setup() {
-    movementInit();
+    actuatorInit();
     roboclawInit();
     safetyInit();
     communicationInit();

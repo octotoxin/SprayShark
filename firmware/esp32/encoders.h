@@ -21,7 +21,7 @@
  * Related modules:
  *     - esp32.ino: Initializes and updates encoder processing.
  *     - encoders.cpp: Implements encoder measurement.
- *     - movement.h: Declares movement-control interfaces.
+ *     - actuator.h: Declares actuator-control interfaces.
  *
  * Safety:
  *     Clearly identify unavailable or invalid measurements when possible.

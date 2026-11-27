@@ -16,10 +16,10 @@
  * Design:
  *     This header contains declarations and shared definitions only.
  *     Actuator GPIO, PWM, direction, and enable-pin operations are
- *     implemented in movement.cpp.
+ *     implemented in actuator.cpp.
  *
  * Related modules:
- *     - movement.cpp: Implements steering actuator control.
+ *     - actuator.cpp: Implements steering actuator control.
  *     - communication.cpp: Dispatches actuator commands.
  *     - safety.cpp: Requests safe stopping when required.
  *     - esp32.ino: Initializes and updates movement control.
@@ -30,12 +30,12 @@
  *     actuator drive requests.
  */
 
-#ifndef SPRAYSHARK_MOVEMENT_H
-#define SPRAYSHARK_MOVEMENT_H
+#ifndef SPRAYSHARK_ACTUATOR_H
+#define SPRAYSHARK_ACTUATOR_H
 
-void movementInit();
-void movementActuatorLeft();
-void movementActuatorRight();
-void movementActuatorStop();
+void actuatorInit();
+void actuatorLeft();
+void actuatorRight();
+void actuatorStop();
 
 #endif

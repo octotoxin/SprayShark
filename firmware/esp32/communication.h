@@ -21,7 +21,7 @@
  * Related modules:
  *     - esp32.ino: Initializes and processes communication.
  *     - communication.cpp: Implements the communication interface.
- *     - movement.h: Declares movement and actuator functions.
+ *     - actuator.h: Declares actuator functions.
  *     - spraying.h: Declares spray-control functions.
  *     - safety.h: Declares safety-related interfaces.
  *
