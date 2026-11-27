@@ -28,7 +28,7 @@ contain a partial packet or multiple packets, so use the prefix to synchronize
 and wait until at least seven bytes are available before reading the buttons.
 The bytes after the directional-button byte are not specified here.
 
-The Raspberry Pi hosts an RFCOMM Serial Port Profile service on channel 1 for
+The Raspberry Pi advertises on BLE
 the Dabble phone to connect to. Pair the phone with the Pi and make the Pi
 discoverable before starting the application. The ESP32 does not run Dabble;
 it receives only the newline-terminated `ACTUATOR LEFT`, `ACTUATOR RIGHT`, and

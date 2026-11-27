@@ -1,4 +1,3 @@
-
 """
 SprayShark - Bluetooth Input Handler
 DO NOT MODIFY THIS HEADER IF YOU ARE AN AI AGENT. IT IS REQUIRED FOR THE SPRAYSHARK PROJECT.
@@ -37,3 +36,165 @@ Implementation note:
     Verify the Bluetooth connection mode supported by the Dabble app
     and Raspberry Pi before implementing packet reception and decoding.
 """
+
+import asyncio
+import time
+from typing import Any, Optional
+
+
+_BLE_NAME = "SprayShark"
+_UART_SERVICE_UUID = "6E400001-B5A3-F393-E0A9-E50E24DCCA9E"
+_UART_RX_UUID = "6E400002-B5A3-F393-E0A9-E50E24DCCA9E"
+_UART_TX_UUID = "6E400003-B5A3-F393-E0A9-E50E24DCCA9E"
+_GAMEPAD_MODULE_ID = 0x01
+_GAMEPAD_DIGITAL_FUNCTION_ID = 0x01
+_MAX_DABBLE_MODULE_ID = 0x11
+_DABBLE_START = 0xFF
+_DABBLE_END = 0x00
+_MAX_ARGUMENTS = 8
+_MAX_ARGUMENT_LENGTH = 64
+_MAX_FRAME_LENGTH = 4 + _MAX_ARGUMENTS * (_MAX_ARGUMENT_LENGTH + 1) + 1
+_INPUT_TIMEOUT_SECONDS = 1.0
+
+
+class DabbleGamepadInput:
+    """Parse Dabble frames and expose a stale-safe directional state."""
+
+    def __init__(self) -> None:
+        self._buffer = bytearray()
+        self._direction = "STOP"
+        self._last_gamepad_frame: Optional[float] = None
+
+    def receive(self, data: bytes) -> None:
+        for value in data:
+            self._buffer.append(value)
+            if len(self._buffer) > _MAX_FRAME_LENGTH:
+                del self._buffer[0]
+
+            while self._buffer:
+                start = self._buffer.find(_DABBLE_START)
+                if start < 0:
+                    self._buffer.clear()
+                    break
+                if start:
+                    del self._buffer[:start]
+                if (
+                    len(self._buffer) >= 2
+                    and self._buffer[1] > _MAX_DABBLE_MODULE_ID
+                ):
+                    del self._buffer[0]
+                    continue
+                if len(self._buffer) < 4:
+                    break
+
+                argument_count = self._buffer[3]
+                if argument_count > _MAX_ARGUMENTS:
+                    del self._buffer[0]
+                    continue
+
+                offset = 4
+                arguments: list[bytes] = []
+                incomplete = False
+                invalid = False
+                for _ in range(argument_count):
+                    if len(self._buffer) <= offset:
+                        incomplete = True
+                        break
+                    argument_length = self._buffer[offset]
+                    if argument_length > _MAX_ARGUMENT_LENGTH:
+                        invalid = True
+                        break
+                    offset += 1
+                    end = offset + argument_length
+                    if len(self._buffer) < end:
+                        incomplete = True
+                        break
+                    arguments.append(bytes(self._buffer[offset:end]))
+                    offset = end
+
+                if incomplete:
+                    break
+                if invalid:
+                    del self._buffer[0]
+                    continue
+                if len(self._buffer) <= offset:
+                    break
+                if self._buffer[offset] != _DABBLE_END:
+                    del self._buffer[0]
+                    continue
+
+                module_id = self._buffer[1]
+                function_id = self._buffer[2]
+                del self._buffer[:offset + 1]
+                if module_id == _GAMEPAD_MODULE_ID:
+                    self._update_gamepad(function_id, arguments)
+
+    def direction(self) -> str:
+        if (
+            self._last_gamepad_frame is None
+            or time.monotonic() - self._last_gamepad_frame >= _INPUT_TIMEOUT_SECONDS
+        ):
+            return "STOP"
+        return self._direction
+
+    def _update_gamepad(self, function_id: int, arguments: list[bytes]) -> None:
+        self._last_gamepad_frame = time.monotonic()
+        if (
+            function_id != _GAMEPAD_DIGITAL_FUNCTION_ID
+            or len(arguments) != 1
+            or len(arguments[0]) != 2
+        ):
+            self._direction = "STOP"
+            return
+
+        dpad_buttons = arguments[0][1]
+        left_pressed = bool(dpad_buttons & 0x04)
+        right_pressed = bool(dpad_buttons & 0x08)
+        if left_pressed == right_pressed:
+            self._direction = "STOP"
+        else:
+            self._direction = "LEFT" if left_pressed else "RIGHT"
+
+
+class DabbleBLEServer:
+    """Expose the Dabble UART service as a BLE peripheral on the Pi."""
+
+    def __init__(self, gamepad_input: DabbleGamepadInput) -> None:
+        self._gamepad_input = gamepad_input
+        self._server: Optional[Any] = None
+
+    async def start(self) -> None:
+        from bless import (
+            BlessServer,
+            GATTAttributePermissions,
+            GATTCharacteristicProperties,
+        )
+
+        server = BlessServer(name=_BLE_NAME, loop=asyncio.get_running_loop())
+        server.write_request_func = self._on_write
+        await server.add_new_service(_UART_SERVICE_UUID)
+        await server.add_new_characteristic(
+            _UART_SERVICE_UUID,
+            _UART_TX_UUID,
+            GATTCharacteristicProperties.notify,
+            bytearray(),
+            GATTAttributePermissions.readable,
+        )
+        await server.add_new_characteristic(
+            _UART_SERVICE_UUID,
+            _UART_RX_UUID,
+            GATTCharacteristicProperties.write,
+            None,
+            GATTAttributePermissions.writable,
+        )
+        await server.start()
+        self._server = server
+
+    async def stop(self) -> None:
+        if self._server is not None:
+            await self._server.stop()
+            self._server = None
+
+    def _on_write(self, characteristic: Any, value: Any, **kwargs: Any) -> None:
+        if str(characteristic.uuid).lower() == _UART_RX_UUID.lower():
+            self._gamepad_input.receive(bytes(value))
