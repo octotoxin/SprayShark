@@ -166,28 +166,74 @@ def test_movement_command_rejects_invalid_direction(monkeypatch) -> None:
     assert connection.writes == []
 
 
-def test_main_starts_dabble_on_default_esp32_port(monkeypatch) -> None:
-    started_ports = []
+def test_main_defaults_to_expected_esp32_port(monkeypatch) -> None:
+    opened_ports = []
 
-    async def fake_run_dabble(port: str) -> None:
-        started_ports.append(port)
+    class FakeInterface:
+        def __init__(self, port: str) -> None:
+            opened_ports.append(port)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_value, traceback) -> None:
+            pass
+
+    class FakeController:
+        def __init__(self, esp32) -> None:
+            pass
+
+        def initialize(self) -> None:
+            pass
+
+        def set_movement(self, direction: str) -> str:
+            return "STOPPED"
 
     monkeypatch.setattr("sys.argv", ["main.py"])
     monkeypatch.delenv("SPRAYSHARK_SERIAL_PORT", raising=False)
-    monkeypatch.setattr(rpi_main, "run_dabble", fake_run_dabble)
+    monkeypatch.setattr("builtins.input", lambda prompt: "quit")
+    monkeypatch.setattr(rpi_main, "ESP32Interface", FakeInterface)
+    monkeypatch.setattr(rpi_main, "RobotController", FakeController)
 
     assert rpi_main.main() == 0
-    assert started_ports == ["/dev/ttyACM0"]
+    assert opened_ports == ["/dev/ttyACM0"]
 
 
-def test_main_starts_ble_diagnostic_without_esp32_port(monkeypatch) -> None:
-    started = []
-
-    async def fake_run_ble_diagnostic() -> None:
-        started.append(True)
-
-    monkeypatch.setattr("sys.argv", ["main.py", "--ble-diagnostic"])
-    monkeypatch.setattr(rpi_main, "run_ble_diagnostic", fake_run_ble_diagnostic)
+def test_main_sends_terminal_commands_and_reports_responses(
+    monkeypatch, capsys
+) -> None:
+    connection = FakeSerial(
+        b"PONG\n",
+        b"MOVING_FORWARD\n",
+        b"MOVING_BACKWARD\n",
+        b"ACTUATOR_LEFT\n",
+        b"ACTUATOR_RIGHT\n",
+        b"STOPPED\n",
+        b"STOPPED\n",
+    )
+    monkeypatch.setattr(
+        "firmware.rpi.components.esp32_interface.serial.Serial",
+        lambda **kwargs: connection,
+    )
+    monkeypatch.setattr("sys.argv", ["main.py"])
+    monkeypatch.delenv("SPRAYSHARK_SERIAL_PORT", raising=False)
+    commands = iter(["F", "B", "L", "R", "STOP", "QUIT"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(commands))
 
     assert rpi_main.main() == 0
-    assert started == [True]
+
+    assert connection.writes == [
+        b"PING\n",
+        b"FORWARD\n",
+        b"BACKWARD\n",
+        b"LEFT\n",
+        b"RIGHT\n",
+        b"STOP\n",
+        b"STOP\n",
+    ]
+    assert connection.closed
+    output = capsys.readouterr().out
+    assert "ESP32: MOVING_FORWARD" in output
+    assert "ESP32: MOVING_BACKWARD" in output
+    assert "ESP32: ACTUATOR_LEFT" in output
+    assert "ESP32: ACTUATOR_RIGHT" in output

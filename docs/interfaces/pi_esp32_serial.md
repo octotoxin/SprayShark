@@ -1,94 +1,78 @@
-# Raspberry Pi–ESP32 Serial Interface
+# Raspberry Pi – ESP32 Communication Protocol
 
-## 1. Purpose and Topology
+## 1. Purpose
 
-The Raspberry Pi sends movement commands to the ESP32 over USB serial. The
-ESP32 dispatches them to the actuator or RoboClaw motor-control code and sends
-one line of acknowledgement for supported commands. Dabble input and its BLE
-transport are documented in [dabble_bluetooth.md](dabble_bluetooth.md).
+This document defines the communication protocol between the Raspberry Pi and ESP32 in SprayShark.
 
-## 2. Serial Configuration
+Both devices communicate over serial. The Raspberry Pi sends commands to the ESP32, and the ESP32 can send responses or telemetry back to the Raspberry Pi.
+
+Both firmware codebases must follow the same command names and message formats.
+
+## 2. Communication Configuration
 
 | Setting | Value |
 |---|---|
+| Communication method | Serial |
 | Raspberry Pi device | `/dev/ttyACM0` by default |
-| Port override | `--port` or `SPRAYSHARK_SERIAL_PORT` (the option takes precedence) |
 | Baud rate | 115200 |
-| Format | ASCII command and response lines |
-| Line ending | Newline (`\n`); ESP32 also accepts CRLF |
-| Direction | Bidirectional |
+| Data format | UTF-8/ASCII text commands and responses |
+| Message terminator | Newline (`\n`) |
+| Communication direction | Bidirectional |
 
-Each command and response is one newline-terminated line. The Pi opens the
-serial port with a one-second read and write timeout.
+The Raspberry Pi application may select another serial device with `--port`
+or the `SPRAYSHARK_SERIAL_PORT` environment variable. The command-line option
+takes precedence over the environment variable.
 
-## 3. Startup Handshake
+## 3. Startup Ping
 
-Before advertising over BLE, the Pi sends `PING` and requires `PONG` within one
-second. A timeout or any other response fails application initialization.
+At startup, the Raspberry Pi sends `PING` and expects `PONG` from the ESP32.
+The response must arrive within one second. A timeout or any other response
+causes Pi initialization to fail.
 
 ```text
 Pi -> ESP32: PING\n
 ESP32 -> Pi: PONG\n
 ```
 
-## 4. Commands and Responses
+The ESP32 ignores unsupported commands. Oversized serial lines are discarded
+until the next newline and do not produce a response.
 
-| Pi command | ESP32 response | Effect |
+## 4. Mock Actuator Commands
+
+The terminal interface on the Raspberry Pi accepts `LEFT`, `RIGHT`, and
+`STOP` and sends the corresponding command to the ESP32. These commands are
+mock-only: the current ESP32 communication handler does not call actuator or
+motor hardware functions.
+
+| Pi terminal input | Pi-to-ESP32 command | ESP32 response |
 |---|---|---|
-| `FORWARD` | `MOVING_FORWARD` | Sets both drive motors' target duty forward |
-| `BACKWARD` | `MOVING_BACKWARD` | Sets both drive motors' target duty in reverse |
-| `LEFT` | `ACTUATOR_LEFT` | Drives the actuator left |
-| `RIGHT` | `ACTUATOR_RIGHT` | Drives the actuator right |
-| `STOP` | `STOPPED` | Stops the actuator and sets drive motor target duty to zero |
+| `LEFT` | `ACTUATOR,LEFT` | `MOCK_ACTUATOR,MOVING_LEFT` |
+| `RIGHT` | `ACTUATOR,RIGHT` | `MOCK_ACTUATOR,MOVING_RIGHT` |
+| `STOP` | `ACTUATOR,STOP` | `MOCK_ACTUATOR,STOPPED` |
 
-Commands are uppercase ASCII strings followed by `\n`. `LEFT` and `RIGHT`
-control the actuator; they are not drive steering commands. The ESP32 also
-accepts `ACTUATOR,LEFT`, `ACTUATOR,RIGHT`, and `ACTUATOR,STOP` as compatibility
-aliases, but the Pi sends the unprefixed command forms in the table.
+The Raspberry Pi displays the matching ESP32 response in the terminal.
+Commands are case-insensitive at the terminal. Use `QUIT` or `EXIT` to leave
+the terminal control loop.
 
-An acknowledgement confirms that the ESP32 processed the command; it does not
-confirm physical movement or that a motor reached its target. Actuator travel
-is bounded by its internal limit switches; the Pi does not read their state.
-`STOP` stops the actuator and ramps the drive-motor target to zero during
-normal operation. The ESP32 motor ramp uses a nominal 20 ms update interval
-and changes duty by up to 546 counts per update.
+Each actuator request uses the following newline-terminated format:
 
-## 5. Dabble Dispatch and Command Refresh
+```text
+ACTUATOR,LEFT
+ACTUATOR,RIGHT
+ACTUATOR,STOP
+```
 
-The Pi maps one active Dabble D-pad direction to one serial command:
+Each message ends with a newline character (`\n`).
 
-| Dabble direction | Serial command |
-|---|---|
-| Up | `FORWARD` |
-| Down | `BACKWARD` |
-| Left | `LEFT` |
-| Right | `RIGHT` |
-| Released, conflicting, or unsupported direction bits | `STOP` |
+## 5. Protocol Compatibility
 
-The Pi sends a changed direction immediately and repeats an active direction
-every 500 ms. A release frame dispatches `STOP`; holding a button has no
-two-second software cutoff. When switching between drive commands and actuator
-commands, the Pi sends `STOP` before the new command.
+The Raspberry Pi and ESP32 must use matching command names and message formats.
 
-## 6. Watchdog and Input Handling
+Any changes to the protocol must be reflected in both codebases.
 
-The ESP32 command watchdog expires after 1500 ms without a complete
-newline-terminated serial line. On timeout, firmware stops the actuator and
-immediately emergency-stops the drive motors. The Pi's 500 ms refresh is
-intended to keep this watchdog active while a Dabble direction is held.
+## 6. Implementation References
 
-The watchdog cannot stop motion if the Pi continues refreshing a latched
-direction after an undetected BLE disconnect. See the connection-tracking
-limitation in [dabble_bluetooth.md](dabble_bluetooth.md).
-
-Unsupported commands produce no response. Serial lines that exceed the ESP32
-command buffer are discarded through the next newline and produce no response.
-
-## 7. Implementation References
-
-- Pi startup and Dabble direction dispatch: `firmware/rpi/main.py`
-- Pi command strings, response checks, and serial settings: `firmware/rpi/components/esp32_interface.py`
-- Pi controller startup handshake: `firmware/rpi/robot_controller.py`
-- ESP32 command parser and dispatch: `firmware/esp32/communication.cpp`
-- ESP32 command watchdog: `firmware/esp32/safety.cpp`
-- ESP32 control loop and motor ramp updates: `firmware/esp32/esp32.ino`, `firmware/esp32/roboclaw.cpp`
+- Raspberry Pi entry point: `firmware/rpi/main.py`
+- Raspberry Pi serial transport: `firmware/rpi/components/esp32_interface.py`
+- ESP32 serial receiver and ping responder: `firmware/esp32/communication.cpp`
+- ESP32 entry point: `firmware/esp32/esp32.ino`

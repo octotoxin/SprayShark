@@ -47,5 +47,4 @@ void setup() {
 void loop() {
     communicationProcess();
     safetyProcess();
-    roboclawUpdate();
 }

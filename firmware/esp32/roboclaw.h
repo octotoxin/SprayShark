@@ -5,7 +5,5 @@ void roboclawInit();
 void roboclawForward();
 void roboclawBackward();
 void roboclawStop();
-void roboclawEmergencyStop();
-void roboclawUpdate();
 
 #endif

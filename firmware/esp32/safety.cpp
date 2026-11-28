@@ -61,7 +61,7 @@ void safetyUpdateCommandActivity() {
 void safetyProcess() {
     if (!timedOut && millis() - lastCommandMillis >= COMMAND_TIMEOUT_MS) {
         actuatorStop();
-        roboclawEmergencyStop();
+        roboclawStop();
         timedOut = true;
     }
 }

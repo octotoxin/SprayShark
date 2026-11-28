@@ -28,139 +28,18 @@ The Raspberry Pi application sends commands to the ESP32, which then controls th
 """
 
 import argparse
-import asyncio
-import logging
 import os
-import time
 
 if __package__:
-    from .components.bluetooth import DabbleBLEServer, DabbleGamepadInput
     from .components.esp32_interface import ESP32Interface
     from .robot_controller import RobotController
 else:
-    from components.bluetooth import DabbleBLEServer, DabbleGamepadInput
     from components.esp32_interface import ESP32Interface
     from robot_controller import RobotController
 
 
-_COMMAND_REFRESH_SECONDS = 0.5
-_DPAD_BUTTON_NAMES = {
-    "FORWARD": "UP",
-    "BACKWARD": "DOWN",
-    "LEFT": "LEFT",
-    "RIGHT": "RIGHT",
-}
-
-
-def _direction_command_due(
-    direction: str,
-    last_command: str,
-    last_command_time: float,
-    now: float,
-) -> bool:
-    return direction != last_command or (
-        direction != "STOP"
-        and now - last_command_time >= _COMMAND_REFRESH_SECONDS
-    )
-
-
-def _dispatch_dabble_direction(
-    controller: RobotController,
-    direction: str,
-    previous_direction: str,
-) -> None:
-    previous_is_actuator = previous_direction in ("LEFT", "RIGHT")
-    direction_is_actuator = direction in ("LEFT", "RIGHT")
-    if (
-        direction != "STOP"
-        and previous_direction != "STOP"
-        and previous_is_actuator != direction_is_actuator
-    ):
-        controller.set_movement("STOP")
-    if direction in ("LEFT", "RIGHT"):
-        controller.set_actuator(direction)
-    else:
-        controller.set_movement(direction)
-
-
-async def run_dabble(port: str) -> None:
-    with ESP32Interface(port) as esp32:
-        controller = RobotController(esp32)
-        controller.initialize()
-        gamepad_input = DabbleGamepadInput()
-        bluetooth = DabbleBLEServer(gamepad_input)
-        last_command = "STOP"
-        last_command_time = time.monotonic()
-        was_connected = False
-
-        try:
-            await bluetooth.start()
-            while True:
-                connected = await bluetooth.is_connected()
-                if connected:
-                    if not was_connected:
-                        print("Use the D-pad to move the robot.")
-                    direction = gamepad_input.direction()
-                else:
-                    gamepad_input.reset()
-                    direction = "STOP"
-                was_connected = connected
-                now = time.monotonic()
-                if _direction_command_due(
-                    direction, last_command, last_command_time, now
-                ):
-                    _dispatch_dabble_direction(
-                        controller, direction, last_command
-                    )
-                    last_command = direction
-                    last_command_time = now
-                await asyncio.sleep(0.05)
-        finally:
-            try:
-                await bluetooth.stop()
-            finally:
-                try:
-                    controller.set_actuator("STOP")
-                except (OSError, TimeoutError, RuntimeError) as error:
-                    logging.error(
-                        "Failed to stop the actuator during shutdown: %s", error
-                    )
-
-
-async def run_ble_diagnostic() -> None:
-    gamepad_input = DabbleGamepadInput()
-    bluetooth = DabbleBLEServer(gamepad_input)
-    was_connected = False
-    last_direction = "STOP"
-
-    try:
-        await bluetooth.start()
-        while True:
-            connected = await bluetooth.is_connected()
-            if connected:
-                if not was_connected:
-                    print("Press a D-pad button to display it here.")
-                    last_direction = "STOP"
-                direction = gamepad_input.direction()
-                if direction != last_direction:
-                    if direction == "STOP":
-                        print("D-pad: no single direction")
-                    else:
-                        print(f"D-pad {_DPAD_BUTTON_NAMES[direction]} pressed")
-                    last_direction = direction
-            else:
-                gamepad_input.reset()
-                last_direction = "STOP"
-            was_connected = connected
-            await asyncio.sleep(0.05)
-    finally:
-        await bluetooth.stop()
-
-
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Start the SprayShark Dabble BLE controller."
-    )
+    parser = argparse.ArgumentParser(description="Start the SprayShark Pi controller.")
     parser.add_argument(
         "--port",
         default=os.environ.get("SPRAYSHARK_SERIAL_PORT", "/dev/ttyACM0"),
@@ -169,25 +48,60 @@ def main() -> int:
             "overridden by SPRAYSHARK_SERIAL_PORT)"
         ),
     )
-    parser.add_argument(
-        "--ble-diagnostic",
-        action="store_true",
-        help=(
-            "advertise over BLE and print D-pad input without connecting "
-            "to the ESP32"
-        ),
-    )
     args = parser.parse_args()
 
     try:
-        if args.ble_diagnostic:
-            asyncio.run(run_ble_diagnostic())
-        else:
-            asyncio.run(run_dabble(args.port))
-    except KeyboardInterrupt:
-        return 0
+        with ESP32Interface(args.port) as esp32:
+            controller = RobotController(esp32)
+            controller.initialize()
+            print("ESP32 ping succeeded.")
+            print("Enter F (forward), B (backward), L (left actuator),")
+            print("R (right actuator), STOP, or QUIT.")
+
+            while True:
+                try:
+                    command = input("> ").strip().upper()
+                except EOFError:
+                    print()
+                    break
+
+                if command in ("QUIT", "EXIT"):
+                    try:
+                        controller.set_movement("STOP")
+                    except (OSError, TimeoutError, RuntimeError):
+                        pass
+                    break
+                aliases = {
+                    "F": "FORWARD",
+                    "FORWARD": "FORWARD",
+                    "B": "BACKWARD",
+                    "BACKWARD": "BACKWARD",
+                    "L": "LEFT",
+                    "LEFT": "LEFT",
+                    "R": "RIGHT",
+                    "RIGHT": "RIGHT",
+                    "S": "STOP",
+                    "STOP": "STOP",
+                }
+                if command not in aliases:
+                    print(
+                        "Invalid command. Enter F, B, L, R, STOP, or QUIT."
+                    )
+                    continue
+
+                command = aliases[command]
+
+                try:
+                    if command in ("FORWARD", "BACKWARD", "STOP"):
+                        response = controller.set_movement(command)
+                    else:
+                        response = controller.set_actuator(command)
+                except (OSError, TimeoutError, RuntimeError) as error:
+                    print(f"ESP32 command failed: {error}")
+                    continue
+                print(f"ESP32: {response}")
     except (OSError, TimeoutError, RuntimeError) as error:
-        parser.exit(1, f"SprayShark startup failed: {error}\n")
+        parser.exit(1, f"ESP32 initialization failed: {error}\n")
 
     return 0
 
