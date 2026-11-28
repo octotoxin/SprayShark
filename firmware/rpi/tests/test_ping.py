@@ -178,3 +178,16 @@ def test_main_starts_dabble_on_default_esp32_port(monkeypatch) -> None:
 
     assert rpi_main.main() == 0
     assert started_ports == ["/dev/ttyACM0"]
+
+
+def test_main_starts_ble_diagnostic_without_esp32_port(monkeypatch) -> None:
+    started = []
+
+    async def fake_run_ble_diagnostic() -> None:
+        started.append(True)
+
+    monkeypatch.setattr("sys.argv", ["main.py", "--ble-diagnostic"])
+    monkeypatch.setattr(rpi_main, "run_ble_diagnostic", fake_run_ble_diagnostic)
+
+    assert rpi_main.main() == 0
+    assert started == [True]

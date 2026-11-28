@@ -143,30 +143,13 @@ def test_refreshing_same_actuator_direction_does_not_stop_it() -> None:
     assert controller.commands == [("actuator", "LEFT")]
 
 
-def test_dpad_prompt_is_printed_only_after_connection(monkeypatch, capsys) -> None:
-    class FakeESP32:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_args) -> None:
-            pass
-
-    class FakeController:
-        def __init__(self, _esp32) -> None:
-            pass
-
-        def initialize(self) -> None:
-            pass
-
-        def set_actuator(self, _direction: str) -> None:
-            pass
-
-        def set_movement(self, _direction: str) -> None:
-            pass
-
+def test_ble_diagnostic_prints_dpad_changes_without_esp32(
+    monkeypatch, capsys
+) -> None:
     class FakeBluetooth:
-        def __init__(self, _gamepad_input) -> None:
+        def __init__(self, gamepad_input) -> None:
             self.connection_checks = 0
+            self.gamepad_input = gamepad_input
 
         async def start(self) -> None:
             print("Advertising over BLE")
@@ -177,6 +160,13 @@ def test_dpad_prompt_is_printed_only_after_connection(monkeypatch, capsys) -> No
                 return False
             if self.connection_checks == 2:
                 print("Connected over BLE")
+                self.gamepad_input.receive(gamepad_frame(0x01))
+                return True
+            if self.connection_checks == 3:
+                self.gamepad_input.receive(gamepad_frame(0x04))
+                return True
+            if self.connection_checks == 4:
+                self.gamepad_input.receive(gamepad_frame(0x00))
                 return True
             raise KeyboardInterrupt
 
@@ -186,18 +176,24 @@ def test_dpad_prompt_is_printed_only_after_connection(monkeypatch, capsys) -> No
     async def no_wait(_seconds: float) -> None:
         pass
 
-    monkeypatch.setattr(rpi_main, "ESP32Interface", lambda _port: FakeESP32())
-    monkeypatch.setattr(rpi_main, "RobotController", FakeController)
+    monkeypatch.setattr(
+        rpi_main,
+        "ESP32Interface",
+        lambda *_args: pytest.fail("BLE diagnostic must not open ESP32 serial"),
+    )
     monkeypatch.setattr(rpi_main, "DabbleBLEServer", FakeBluetooth)
     monkeypatch.setattr(rpi_main.asyncio, "sleep", no_wait)
 
     with pytest.raises(KeyboardInterrupt):
-        asyncio.run(rpi_main.run_dabble("test-port"))
+        asyncio.run(rpi_main.run_ble_diagnostic())
 
     assert capsys.readouterr().out.splitlines() == [
         "Advertising over BLE",
         "Connected over BLE",
-        "Use the D-pad to move the robot.",
+        "Press a D-pad button to display it here.",
+        "D-pad UP pressed",
+        "D-pad LEFT pressed",
+        "D-pad: no single direction",
     ]
 
 

@@ -44,6 +44,12 @@ else:
 
 
 _COMMAND_REFRESH_SECONDS = 0.5
+_DPAD_BUTTON_NAMES = {
+    "FORWARD": "UP",
+    "BACKWARD": "DOWN",
+    "LEFT": "LEFT",
+    "RIGHT": "RIGHT",
+}
 
 
 def _direction_command_due(
@@ -121,6 +127,36 @@ async def run_dabble(port: str) -> None:
                     )
 
 
+async def run_ble_diagnostic() -> None:
+    gamepad_input = DabbleGamepadInput()
+    bluetooth = DabbleBLEServer(gamepad_input)
+    was_connected = False
+    last_direction = "STOP"
+
+    try:
+        await bluetooth.start()
+        while True:
+            connected = await bluetooth.is_connected()
+            if connected:
+                if not was_connected:
+                    print("Press a D-pad button to display it here.")
+                    last_direction = "STOP"
+                direction = gamepad_input.direction()
+                if direction != last_direction:
+                    if direction == "STOP":
+                        print("D-pad: no single direction")
+                    else:
+                        print(f"D-pad {_DPAD_BUTTON_NAMES[direction]} pressed")
+                    last_direction = direction
+            else:
+                gamepad_input.reset()
+                last_direction = "STOP"
+            was_connected = connected
+            await asyncio.sleep(0.05)
+    finally:
+        await bluetooth.stop()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Start the SprayShark Dabble BLE controller."
@@ -133,14 +169,25 @@ def main() -> int:
             "overridden by SPRAYSHARK_SERIAL_PORT)"
         ),
     )
+    parser.add_argument(
+        "--ble-diagnostic",
+        action="store_true",
+        help=(
+            "advertise over BLE and print D-pad input without connecting "
+            "to the ESP32"
+        ),
+    )
     args = parser.parse_args()
 
     try:
-        asyncio.run(run_dabble(args.port))
+        if args.ble_diagnostic:
+            asyncio.run(run_ble_diagnostic())
+        else:
+            asyncio.run(run_dabble(args.port))
     except KeyboardInterrupt:
         return 0
     except (OSError, TimeoutError, RuntimeError) as error:
-        parser.exit(1, f"SprayShark control failed: {error}\n")
+        parser.exit(1, f"SprayShark startup failed: {error}\n")
 
     return 0
 
