@@ -3,6 +3,9 @@ import sys
 import time
 from types import ModuleType, SimpleNamespace
 
+import pytest
+
+import firmware.rpi.main as rpi_main
 from firmware.rpi.components.bluetooth import DabbleBLEServer, DabbleGamepadInput
 from firmware.rpi.main import (
     _direction_command_due,
@@ -140,6 +143,64 @@ def test_refreshing_same_actuator_direction_does_not_stop_it() -> None:
     assert controller.commands == [("actuator", "LEFT")]
 
 
+def test_dpad_prompt_is_printed_only_after_connection(monkeypatch, capsys) -> None:
+    class FakeESP32:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args) -> None:
+            pass
+
+    class FakeController:
+        def __init__(self, _esp32) -> None:
+            pass
+
+        def initialize(self) -> None:
+            pass
+
+        def set_actuator(self, _direction: str) -> None:
+            pass
+
+        def set_movement(self, _direction: str) -> None:
+            pass
+
+    class FakeBluetooth:
+        def __init__(self, _gamepad_input) -> None:
+            self.connection_checks = 0
+
+        async def start(self) -> None:
+            print("Advertising over BLE")
+
+        async def is_connected(self) -> bool:
+            self.connection_checks += 1
+            if self.connection_checks == 1:
+                return False
+            if self.connection_checks == 2:
+                print("Connected over BLE")
+                return True
+            raise KeyboardInterrupt
+
+        async def stop(self) -> None:
+            pass
+
+    async def no_wait(_seconds: float) -> None:
+        pass
+
+    monkeypatch.setattr(rpi_main, "ESP32Interface", lambda _port: FakeESP32())
+    monkeypatch.setattr(rpi_main, "RobotController", FakeController)
+    monkeypatch.setattr(rpi_main, "DabbleBLEServer", FakeBluetooth)
+    monkeypatch.setattr(rpi_main.asyncio, "sleep", no_wait)
+
+    with pytest.raises(KeyboardInterrupt):
+        asyncio.run(rpi_main.run_dabble("test-port"))
+
+    assert capsys.readouterr().out.splitlines() == [
+        "Advertising over BLE",
+        "Connected over BLE",
+        "Use the D-pad to move the robot.",
+    ]
+
+
 def test_ble_uart_write_characteristic_feeds_gamepad_parser(
     monkeypatch, capsys
 ) -> None:
@@ -193,7 +254,6 @@ def test_ble_uart_write_characteristic_feeds_gamepad_parser(
     active_server.write_request_func(
         SimpleNamespace(uuid="6E400002-B5A3-F393-E0A9-E50E24DCCA9E"),
         gamepad_frame(0x04),
-        SimpleNamespace(central_id="test-central"),
     )
     assert asyncio.run(server.is_connected())
     assert gamepad.direction() == "LEFT"
@@ -201,7 +261,6 @@ def test_ble_uart_write_characteristic_feeds_gamepad_parser(
     active_server.write_request_func(
         SimpleNamespace(uuid="6E400003-B5A3-F393-E0A9-E50E24DCCA9E"),
         gamepad_frame(0x08),
-        SimpleNamespace(central_id="test-central"),
     )
     assert gamepad.direction() == "LEFT"
 

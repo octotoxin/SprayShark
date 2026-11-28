@@ -85,16 +85,20 @@ async def run_dabble(port: str) -> None:
         bluetooth = DabbleBLEServer(gamepad_input)
         last_command = "STOP"
         last_command_time = time.monotonic()
+        was_connected = False
 
         try:
             await bluetooth.start()
-            print("Use the D-pad to move the robot.")
             while True:
-                if await bluetooth.is_connected():
+                connected = await bluetooth.is_connected()
+                if connected:
+                    if not was_connected:
+                        print("Use the D-pad to move the robot.")
                     direction = gamepad_input.direction()
                 else:
                     gamepad_input.reset()
                     direction = "STOP"
+                was_connected = connected
                 now = time.monotonic()
                 if _direction_command_due(
                     direction, last_command, last_command_time, now

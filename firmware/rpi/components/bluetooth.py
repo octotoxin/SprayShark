@@ -215,7 +215,7 @@ class DabbleBLEServer:
             self._mark_disconnected()
         return self._connected
 
-    def _on_write(self, characteristic: Any, value: Any, _request: Any) -> None:
+    def _on_write(self, characteristic: Any, value: Any) -> None:
         if str(characteristic.uuid).lower() == _UART_RX_UUID.lower():
             self._mark_connected()
             self._gamepad_input.receive(bytes(value))
