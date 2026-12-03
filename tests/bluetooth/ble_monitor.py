@@ -34,7 +34,7 @@ async def main() -> None:
                         GATTCharacteristicProperties.write
                         | GATTCharacteristicProperties.write_without_response
                     ),
-                    "Permissions": GATTAttributePermissions.writable,
+                    "Permissions": GATTAttributePermissions.writeable,
                     "Value": None,
                     "OnWrite": handle_write,
                 },
