@@ -166,7 +166,7 @@ def test_movement_command_rejects_invalid_direction(monkeypatch) -> None:
     assert connection.writes == []
 
 
-def test_main_defaults_to_expected_esp32_port(monkeypatch) -> None:
+def test_terminal_mode_uses_expected_esp32_port(monkeypatch) -> None:
     opened_ports = []
 
     class FakeInterface:
@@ -189,7 +189,7 @@ def test_main_defaults_to_expected_esp32_port(monkeypatch) -> None:
         def set_movement(self, direction: str) -> str:
             return "STOPPED"
 
-    monkeypatch.setattr("sys.argv", ["main.py"])
+    monkeypatch.setattr("sys.argv", ["main.py", "--mode", "terminal"])
     monkeypatch.delenv("SPRAYSHARK_SERIAL_PORT", raising=False)
     monkeypatch.setattr("builtins.input", lambda prompt: "quit")
     monkeypatch.setattr(rpi_main, "ESP32Interface", FakeInterface)
@@ -197,6 +197,48 @@ def test_main_defaults_to_expected_esp32_port(monkeypatch) -> None:
 
     assert rpi_main.main() == 0
     assert opened_ports == ["/dev/ttyACM0"]
+
+
+def test_main_defaults_to_ble_control(monkeypatch) -> None:
+    calls = []
+
+    class FakeInterface:
+        def __init__(self, port: str) -> None:
+            calls.append(("port", port))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_value, traceback) -> None:
+            pass
+
+    class FakeController:
+        def __init__(self, esp32) -> None:
+            pass
+
+        def initialize(self) -> None:
+            calls.append(("initialize",))
+
+        def set_movement(self, direction: str) -> str:
+            calls.append(("movement", direction))
+            return "STOPPED"
+
+    async def fake_ble_control(controller, esp32) -> None:
+        calls.append(("ble",))
+
+    monkeypatch.setattr("sys.argv", ["main.py"])
+    monkeypatch.delenv("SPRAYSHARK_SERIAL_PORT", raising=False)
+    monkeypatch.setattr(rpi_main, "ESP32Interface", FakeInterface)
+    monkeypatch.setattr(rpi_main, "RobotController", FakeController)
+    monkeypatch.setattr(rpi_main, "run_ble_control", fake_ble_control)
+
+    assert rpi_main.main() == 0
+    assert calls == [
+        ("port", "/dev/ttyACM0"),
+        ("initialize",),
+        ("movement", "STOP"),
+        ("ble",),
+    ]
 
 
 def test_main_sends_terminal_commands_and_reports_responses(
@@ -215,7 +257,7 @@ def test_main_sends_terminal_commands_and_reports_responses(
         "firmware.rpi.components.esp32_interface.serial.Serial",
         lambda **kwargs: connection,
     )
-    monkeypatch.setattr("sys.argv", ["main.py"])
+    monkeypatch.setattr("sys.argv", ["main.py", "--mode", "terminal"])
     monkeypatch.delenv("SPRAYSHARK_SERIAL_PORT", raising=False)
     commands = iter(["F", "B", "L", "R", "STOP", "QUIT"])
     monkeypatch.setattr("builtins.input", lambda prompt: next(commands))

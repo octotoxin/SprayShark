@@ -28,14 +28,62 @@ The Raspberry Pi application sends commands to the ESP32, which then controls th
 """
 
 import argparse
+import asyncio
 import os
 
 if __package__:
+    from .components.bluetooth import run_ble_control
     from .components.esp32_interface import ESP32Interface
     from .robot_controller import RobotController
 else:
+    from components.bluetooth import run_ble_control
     from components.esp32_interface import ESP32Interface
     from robot_controller import RobotController
+
+
+def run_terminal_control(controller: RobotController) -> None:
+    print("Enter F (forward), B (backward), L (left actuator),")
+    print("R (right actuator), STOP, or QUIT.")
+
+    try:
+        while True:
+            try:
+                command = input("> ").strip().upper()
+            except EOFError:
+                print()
+                break
+
+            if command in ("QUIT", "EXIT"):
+                break
+            aliases = {
+                "F": "FORWARD",
+                "FORWARD": "FORWARD",
+                "B": "BACKWARD",
+                "BACKWARD": "BACKWARD",
+                "L": "LEFT",
+                "LEFT": "LEFT",
+                "R": "RIGHT",
+                "RIGHT": "RIGHT",
+                "S": "STOP",
+                "STOP": "STOP",
+            }
+            if command not in aliases:
+                print("Invalid command. Enter F, B, L, R, STOP, or QUIT.")
+                continue
+
+            command = aliases[command]
+
+            try:
+                if command in ("FORWARD", "BACKWARD", "STOP"):
+                    response = controller.set_movement(command)
+                else:
+                    response = controller.set_actuator(command)
+            except (OSError, TimeoutError, RuntimeError) as error:
+                print(f"ESP32 command failed: {error}")
+                continue
+            print(f"ESP32: {response}")
+    finally:
+        controller.set_movement("STOP")
 
 
 def main() -> int:
@@ -48,6 +96,12 @@ def main() -> int:
             "overridden by SPRAYSHARK_SERIAL_PORT)"
         ),
     )
+    parser.add_argument(
+        "--mode",
+        choices=("ble", "terminal"),
+        default="ble",
+        help="Control interface (default: ble; use terminal for text commands)",
+    )
     args = parser.parse_args()
 
     try:
@@ -55,53 +109,14 @@ def main() -> int:
             controller = RobotController(esp32)
             controller.initialize()
             print("ESP32 ping succeeded.")
-            print("Enter F (forward), B (backward), L (left actuator),")
-            print("R (right actuator), STOP, or QUIT.")
+            if args.mode == "ble":
+                controller.set_movement("STOP")
+                asyncio.run(run_ble_control(controller, esp32))
+                return 0
 
-            while True:
-                try:
-                    command = input("> ").strip().upper()
-                except EOFError:
-                    print()
-                    break
-
-                if command in ("QUIT", "EXIT"):
-                    try:
-                        controller.set_movement("STOP")
-                    except (OSError, TimeoutError, RuntimeError):
-                        pass
-                    break
-                aliases = {
-                    "F": "FORWARD",
-                    "FORWARD": "FORWARD",
-                    "B": "BACKWARD",
-                    "BACKWARD": "BACKWARD",
-                    "L": "LEFT",
-                    "LEFT": "LEFT",
-                    "R": "RIGHT",
-                    "RIGHT": "RIGHT",
-                    "S": "STOP",
-                    "STOP": "STOP",
-                }
-                if command not in aliases:
-                    print(
-                        "Invalid command. Enter F, B, L, R, STOP, or QUIT."
-                    )
-                    continue
-
-                command = aliases[command]
-
-                try:
-                    if command in ("FORWARD", "BACKWARD", "STOP"):
-                        response = controller.set_movement(command)
-                    else:
-                        response = controller.set_actuator(command)
-                except (OSError, TimeoutError, RuntimeError) as error:
-                    print(f"ESP32 command failed: {error}")
-                    continue
-                print(f"ESP32: {response}")
+            run_terminal_control(controller)
     except (OSError, TimeoutError, RuntimeError) as error:
-        parser.exit(1, f"ESP32 initialization failed: {error}\n")
+        parser.exit(1, f"SprayShark control failed: {error}\n")
 
     return 0
 

@@ -52,6 +52,8 @@ class RobotController:
 
     def __init__(self, esp32: ESP32Connection) -> None:
         self._esp32 = esp32
+        self._movement = "STOP"
+        self._actuator = "STOP"
 
     def initialize(self) -> None:
         """Verify the ESP32 serial link before the application proceeds."""
@@ -59,8 +61,38 @@ class RobotController:
 
     def set_actuator(self, direction: str) -> str:
         """Request an actuator action through the ESP32 interface."""
-        return self._esp32.set_actuator(direction)
+        direction = direction.upper()
+        response = self._esp32.set_actuator(direction)
+        self._actuator = direction
+        if direction == "STOP":
+            self._movement = "STOP"
+        return response
 
     def set_movement(self, direction: str) -> str:
         """Request forward, backward, or stopped drive-motor movement."""
-        return self._esp32.set_movement(direction)
+        direction = direction.upper()
+        response = self._esp32.set_movement(direction)
+        self._movement = direction
+        if direction == "STOP":
+            self._actuator = "STOP"
+        return response
+
+    def set_controls(self, movement: str, actuator: str) -> None:
+        """Apply independent drive and actuator states using existing commands."""
+        movement = movement.upper()
+        actuator = actuator.upper()
+        if movement not in ("FORWARD", "BACKWARD", "STOP"):
+            raise ValueError(f"Unsupported movement command: {movement!r}")
+        if actuator not in ("LEFT", "RIGHT", "STOP"):
+            raise ValueError(f"Unsupported actuator command: {actuator!r}")
+
+        stopping_axis = (
+            movement == "STOP" and self._movement != "STOP"
+        ) or (actuator == "STOP" and self._actuator != "STOP")
+        if stopping_axis:
+            self.set_movement("STOP")
+
+        if movement != "STOP" and movement != self._movement:
+            self.set_movement(movement)
+        if actuator != "STOP" and actuator != self._actuator:
+            self.set_actuator(actuator)
