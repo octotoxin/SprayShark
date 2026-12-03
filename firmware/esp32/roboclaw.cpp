@@ -32,16 +32,16 @@ void roboclawInit() {
 void roboclawForward() {
     roboclaw.DutyM1M2(
         ROBOCLAW_ADDRESS,
-        MOTOR_DUTY,
-        MOTOR_DUTY
+        -MOTOR_DUTY,
+        -MOTOR_DUTY
     );
 }
 
 void roboclawBackward() {
     roboclaw.DutyM1M2(
         ROBOCLAW_ADDRESS,
-        -MOTOR_DUTY,
-        -MOTOR_DUTY
+        MOTOR_DUTY,
+        MOTOR_DUTY
     );
 }
 
