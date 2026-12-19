@@ -39,7 +39,7 @@
 #include <Arduino.h>
 
 namespace {
-constexpr uint8_t PUMP_SIGNAL_PIN = 42;
+constexpr uint8_t PUMP_SIGNAL_PIN = 47;
 bool pumpOn = false;
 }  // namespace
 

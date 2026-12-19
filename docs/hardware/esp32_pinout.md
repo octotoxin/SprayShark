@@ -1,6 +1,6 @@
 # Proposed ESP32-S3 Pin Assignment
 
-> GPIO 42 and the active-high, 3.3 V-compatible relay input behavior were
+> GPIO 47 and the active-high, 3.3 V-compatible relay input behavior were
 > confirmed by the operator. Other assignments remain proposed, and combined
 > wiring has not been validated on hardware.
 
@@ -15,5 +15,5 @@
 | GPIO 5 | IBT-2 L_EN | Enable left bridge |
 | GPIO 6 | IBT-2 R_IS, after checking signal circuitry | Extend-side current sensing |
 | GPIO 7 | IBT-2 L_IS, after checking signal circuitry | Retract-side current sensing |
-| GPIO 42 | Active-high, 3.3 V-compatible relay control input | Spray pump ON/OFF |
+| GPIO 47 | Active-high, 3.3 V-compatible relay control input | Spray pump ON/OFF |
 | GND | IBT-2 logic GND and relay control-input GND | Shared signal reference |
