@@ -72,8 +72,10 @@ is held; multiple set bits represent simultaneous holds.
 Pressing Triangle toggles the pump state once per press (a held Triangle does
 not repeatedly toggle it). Releasing Triangle does not change the pump state;
 press it again to toggle the pump off. The Pi requests the state through the
-ESP32 serial interface. BLE disconnect, malformed input, and application
-shutdown request the pump to turn off.
+ESP32 serial interface and prints the ESP32's confirmation after a successful
+toggle. This confirms the command response, not the physical relay or pump
+state. BLE disconnect, malformed input, and application shutdown request the
+pump to turn off.
 
 ## Input-to-control behavior
 

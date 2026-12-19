@@ -227,8 +227,9 @@ async def run_ble_control(
                     and "TRIANGLE" not in current_buttons
                 ):
                     next_pump_state = not pump_enabled
-                    controller.set_pump(next_pump_state)
+                    response = controller.set_pump(next_pump_state)
                     pump_enabled = next_pump_state
+                    print(f"ESP32 confirmed spray pump state: {response}")
                 current_buttons = active_buttons
 
             if loop.time() >= next_heartbeat:

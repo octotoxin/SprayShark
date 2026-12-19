@@ -109,7 +109,9 @@ def test_invalid_control_state_does_not_send_commands() -> None:
     assert esp32.commands == []
 
 
-def test_triangle_press_toggles_pump_once_and_disconnect_stops_it(monkeypatch) -> None:
+def test_triangle_press_toggles_pump_once_and_disconnect_stops_it(
+    monkeypatch, capsys
+) -> None:
     class Properties(Flag):
         write = auto()
         write_without_response = auto()
@@ -174,8 +176,9 @@ def test_triangle_press_toggles_pump_once_and_disconnect_stops_it(monkeypatch) -
             self.states.append((movement, actuator))
             self.applied.set()
 
-        def set_pump(self, enabled: bool) -> None:
+        def set_pump(self, enabled: bool) -> str:
             self.pump_states.append(enabled)
+            return "PUMP_ON" if enabled else "PUMP_OFF"
 
     async def exercise_server() -> None:
         controller = FakeController()
@@ -206,6 +209,9 @@ def test_triangle_press_toggles_pump_once_and_disconnect_stops_it(monkeypatch) -
                 )
             await asyncio.sleep(0.001)
         assert controller.pump_states == [True, False, True, False]
+        pump_output = capsys.readouterr().out
+        assert pump_output.count("ESP32 confirmed spray pump state: PUMP_ON") == 2
+        assert pump_output.count("ESP32 confirmed spray pump state: PUMP_OFF") == 1
         assert esp32.commands[0] == ("PING",)
 
         task.cancel()
