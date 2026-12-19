@@ -37,6 +37,7 @@
 #include "actuator.h"
 #include "roboclaw.h"
 #include "safety.h"
+#include "spraying.h"
 
 #include <Arduino.h>
 
@@ -66,6 +67,12 @@ void processCommand() {
                strcmp(commandBuffer, "ACTUATOR,RIGHT") == 0) {
         actuatorRight();
         Serial.println("ACTUATOR_RIGHT");
+    } else if (strcmp(commandBuffer, "PUMP,ON") == 0) {
+        sprayingPumpStart();
+        Serial.println("PUMP_ON");
+    } else if (strcmp(commandBuffer, "PUMP,OFF") == 0) {
+        sprayingPumpStop();
+        Serial.println("PUMP_OFF");
     } else if (strcmp(commandBuffer, "STOP") == 0 ||
                strcmp(commandBuffer, "ACTUATOR,STOP") == 0) {
         roboclawStop();

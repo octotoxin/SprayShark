@@ -1,85 +1,74 @@
 # SprayShark Software Architecture
 
-## 1. Overview
+## Overview
 
-SprayShark consists of two separate firmware codebases located under the `firmware/` directory: Raspberry Pi software and ESP32 firmware. Each runs on different hardware and must be deployed independently. The two codebases communicate over a serial connection and must remain compatible, particularly in their command formats and communication protocols.
+SprayShark uses a Raspberry Pi application for operator input and high-level
+control, and ESP32-S3 firmware for hardware-facing control and local safety
+behavior. The Pi and ESP32 are deployed independently and communicate over USB
+serial. The ESP32 communicates separately with the RoboClaw motor controller
+over UART. These are distinct interfaces; their detailed contracts are
+documented under [`interfaces/`](interfaces/).
 
-The Raspberry Pi handles high-level application logic, receives operator commands, coordinates software components, and sends commands to the ESP32. The ESP32 handles low-level robot control, hardware interaction, sensor feedback, and time-sensitive safety behavior.
+## Raspberry Pi application
 
-## 2. Raspberry Pi Software
+The application entry point is `firmware/rpi/main.py`. It opens the ESP32
+serial interface, verifies it with `PING`/`PONG`, creates the robot controller,
+and selects an operator-control mode:
 
-The Raspberry Pi codebase is organized around an entry point, a central controller, and individual components.
+- BLE is the default mode. The Pi advertises as `SprayShark` and receives
+  Dabble Gamepad writes. Run `main.py --mode ble` to select it explicitly.
+- `--mode terminal` selects the optional text-command interface.
+- `--port` selects the ESP32 serial device. If omitted, the application uses
+  `SPRAYSHARK_SERIAL_PORT`, or `/dev/ttyACM0` when that environment variable is
+  unset.
 
-### Core Files
+`components/bluetooth.py` parses Dabble packets and reports the current held
+button set. It does not issue serial commands directly. `robot_controller.py`
+maps the independent drive and actuator states to ESP32 commands. This allows
+one D-pad input for drive and one for the actuator to be active together.
+`components/esp32_interface.py` owns serial transport, command validation, and
+response checking.
 
-- **`main.py`** — Entry point for the Raspberry Pi application. It initializes and starts the program.
-- **`robot_controller.py`** — Coordinates the Raspberry Pi components and connects their functionality to the overall robot control workflow.
+The current Dabble mapping is Up to forward, Down to backward, Left to actuator
+left, and Right to actuator right. Triangle toggles the pump on each new press;
+the pump state is independent of the D-pad movement and remains unchanged when
+Triangle is released.
 
-### Components
+## ESP32-S3 firmware
 
-- **`bluetooth.py`** — Connects to the phone or control application over Bluetooth and receives operator commands for robot operation.
-- **`esp32_interface.py`** — Handles serial communication between the Raspberry Pi and ESP32, providing the interface for sending commands and receiving responses or telemetry.
-- **`motor_controller.py`** — Coordinates motor-control commands sent to the ESP32 and manages actuator-related commands as implemented by the current codebase.
-- **`safety_monitor.py`** — Monitors software-level safety conditions and initiates appropriate responses when configured safety conditions are violated. Its capabilities depend on available sensor data and implemented checks.
-- **`spray_controller.py`** — Controls the spray pump through a relay. It provides the software interface for spray operation and can support future higher-level spraying logic, such as coordinating spraying with robot movement and weed-treatment decisions.
+`firmware/esp32/esp32.ino` initializes the actuator, spray pump output,
+RoboClaw connection, safety monitor, and USB serial command handler, then
+processes serial input and safety checks in its loop.
 
-The Raspberry Pi primarily coordinates robot behavior and issues commands. Hardware-level actions and time-sensitive control are delegated to the ESP32 where implemented.
+`communication.cpp` parses the Pi's newline-terminated commands. It dispatches
+drive commands to `roboclaw.cpp`, actuator commands to `actuator.cpp`, and
+pump commands to `spraying.cpp`. `STOP` stops the drive motors and actuator.
+`safety.cpp` independently stops the drive motors, actuator, and pump if
+command activity has been absent for its configured timeout.
 
-## 3. ESP32 Firmware
+The current main loop does not initialize or invoke the encoder module.
 
-The ESP32 codebase is responsible for low-level robot control, direct hardware interaction, feedback processing, and embedded safety behavior. It is built and flashed independently of the Raspberry Pi software.
+## Control and safety boundaries
 
-### Entry Point
+The Pi handles the BLE protocol, operator input, and coordination of concurrent
+drive and actuator states. The ESP32 owns hardware outputs and its own
+command-timeout stop behavior. Pi-side BLE input and disconnect handling
+provide an additional stop request; they do not replace the ESP32 timeout.
 
-- **`esp32.ino`** — Main firmware entry point. It initializes the hardware and software components and runs the main control loop.
+The serial `STOP` command stops both the drive motors and actuator. To stop one
+axis while keeping the other active, the Pi controller sends `STOP` and then
+reapplies the still-requested axis. A serial or hardware failure can prevent
+the Pi from confirming that a stop command took effect, so software behavior
+and compilation alone do not verify physical safety.
 
-### Firmware Components
+## Related documentation
 
-Each component has a corresponding header file (`.h`) that declares its functions and interfaces.
-
-- **`communication.cpp` / `communication.h`** — Handles serial communication with the Raspberry Pi, including receiving commands and returning responses or telemetry.
-- **`movement.cpp` / `movement.h`** — Implements low-level movement control by translating commands into the appropriate motor-control actions.
-- **`encoders.cpp` / `encoders.h`** — Reads and processes encoder feedback to measure wheel or motor movement. This feedback can support motion estimation and future localization capabilities alongside GPS or other sensors.
-- **`safety.cpp` / `safety.h`** — Implements embedded safety checks and responses to configured fault conditions. This provides a safety layer close to the hardware.
-- **`spraying.cpp` / `spraying.h`** — Controls the spraying hardware at the ESP32 level, including relay operation where assigned by the current implementation.
-
-The exact division of hardware ownership between the Pi and ESP32 should follow the current implementation, particularly for actuator and spray-pump control.
-
-## 4. Communication and Control Flow
-
-The overall control flow is:
-
-1. The operator sends commands through the phone's Bluetooth control application.
-2. The Raspberry Pi's Bluetooth component receives the commands.
-3. `robot_controller.py` coordinates the requested behavior and invokes the relevant components.
-4. `esp32_interface.py` sends supported commands to the ESP32 over serial.
-5. `communication.cpp` receives and interprets the commands.
-6. The appropriate ESP32 component performs the requested operation, such as movement or spraying.
-7. The ESP32 can return status information, feedback, or telemetry to the Raspberry Pi, as supported by the protocol.
-
-The Raspberry Pi and ESP32 must use compatible communication formats. Changes to command definitions, responses, or protocol behavior may require coordinated changes to both codebases.
-
-## 5. Safety Architecture
-
-Safety responsibilities are divided between the Raspberry Pi and ESP32.
-
-The Raspberry Pi safety monitor handles software-level monitoring and coordination. The ESP32 safety component handles embedded checks that require timely responses near the hardware. The two layers complement each other, but the design must not assume that both are always available or that the Pi can detect every physical hazard.
-
-Safety behavior should explicitly define responses to conditions such as lost communication, invalid commands, controller faults, and emergency-stop activation where supported. Actual detection capabilities depend on installed sensors, electrical protection, and implemented logic. Safety-critical stopping behavior should not rely exclusively on the Raspberry Pi or its communication link.
-
-## 6. Design Principles
-
-- **Separation of responsibilities:** Keep high-level coordination on the Raspberry Pi and low-level, time-sensitive control on the ESP32 where appropriate.
-- **Clear interfaces:** Components should communicate through defined functions and documented interfaces rather than duplicating responsibilities.
-- **Protocol compatibility:** Keep the Raspberry Pi and ESP32 command formats synchronized.
-- **Independent deployment:** Each codebase must be built, verified, and deployed to its own hardware.
-- **Layered safety:** Implement appropriate checks at both the application and embedded-control levels.
-- **Incremental development:** Future capabilities, including more advanced spraying decisions and localization, should be introduced without unnecessarily coupling unrelated components.
-
-## 7. Documentation and Implementation
-
-This document describes the high-level software architecture and the intended responsibilities of its components.
-
-For detailed communication contracts, refer to `docs/interfaces/`. For hardware specifications and wiring, refer to `docs/hardware/`. For engineering decisions, refer to `docs/design_docs/`.
-
-When the implementation changes, update this document as needed. Verify component responsibilities and actual behavior against the source code rather than assuming that every planned capability is already implemented.
+- [`interfaces/dabble_bluetooth.md`](interfaces/dabble_bluetooth.md) — BLE
+  service, Dabble packet format, button mappings, and BLE failure handling.
+- [`interfaces/pi_esp32_serial.md`](interfaces/pi_esp32_serial.md) — Pi to
+  ESP32 USB serial commands, responses, and timing.
+- [`interfaces/esp32_roboclaw.md`](interfaces/esp32_roboclaw.md) — ESP32 to
+  RoboClaw configuration and motor output mapping.
+- [`hardware/esp32_pinout.md`](hardware/esp32_pinout.md) and
+  [`hardware/roboclaw_pinout.md`](hardware/roboclaw_pinout.md) — documented
+  wiring information and hardware assumptions.

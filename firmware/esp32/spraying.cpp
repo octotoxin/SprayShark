@@ -33,3 +33,32 @@
  *     active-low behavior. Ensure the pump remains OFF at startup and
  *     enters the defined safe state after communication loss or faults.
  */
+
+#include "spraying.h"
+
+#include <Arduino.h>
+
+namespace {
+constexpr uint8_t PUMP_SIGNAL_PIN = 42;
+bool pumpOn = false;
+}  // namespace
+
+void sprayingInit() {
+    digitalWrite(PUMP_SIGNAL_PIN, LOW);
+    pinMode(PUMP_SIGNAL_PIN, OUTPUT);
+    pumpOn = false;
+}
+
+void sprayingPumpStart() {
+    digitalWrite(PUMP_SIGNAL_PIN, HIGH);
+    pumpOn = true;
+}
+
+void sprayingPumpStop() {
+    digitalWrite(PUMP_SIGNAL_PIN, LOW);
+    pumpOn = false;
+}
+
+bool sprayingPumpIsOn() {
+    return pumpOn;
+}

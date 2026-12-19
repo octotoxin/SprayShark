@@ -62,6 +62,10 @@ class FakeESP32:
         self.commands.append(("actuator", direction))
         return direction
 
+    def set_pump(self, enabled: bool) -> str:
+        self.commands.append(("pump", enabled))
+        return "PUMP_ON" if enabled else "PUMP_OFF"
+
 
 def test_simultaneous_controls_use_existing_serial_commands() -> None:
     esp32 = FakeESP32()
@@ -105,7 +109,7 @@ def test_invalid_control_state_does_not_send_commands() -> None:
     assert esp32.commands == []
 
 
-def test_ble_server_uses_bless_write_request_callback(monkeypatch) -> None:
+def test_triangle_press_toggles_pump_once_and_disconnect_stops_it(monkeypatch) -> None:
     class Properties(Flag):
         write = auto()
         write_without_response = auto()
@@ -163,11 +167,15 @@ def test_ble_server_uses_bless_write_request_callback(monkeypatch) -> None:
     class FakeController:
         def __init__(self) -> None:
             self.states = []
+            self.pump_states = []
             self.applied = asyncio.Event()
 
         def set_controls(self, movement: str, actuator: str) -> None:
             self.states.append((movement, actuator))
             self.applied.set()
+
+        def set_pump(self, enabled: bool) -> None:
+            self.pump_states.append(enabled)
 
     async def exercise_server() -> None:
         controller = FakeController()
@@ -177,18 +185,27 @@ def test_ble_server_uses_bless_write_request_callback(monkeypatch) -> None:
             await asyncio.sleep(0)
 
         server = FakeBlessServer.instance
-        server.write_request_func(
-            None, packet(action=0x10, dpad=0x05)
-        )
+        server.write_request_func(None, packet(action=0x04, dpad=0x05))
+        server.write_request_func(None, packet(action=0x04, dpad=0x05))
+        server.write_request_func(None, packet(action=0, dpad=0))
+        server.write_request_func(None, packet(action=0x04, dpad=0))
+        server.write_request_func(None, packet(action=0, dpad=0))
+        server.write_request_func(None, packet(action=0x04, dpad=0))
         await asyncio.wait_for(controller.applied.wait(), timeout=1.0)
         assert server.name == "SprayShark"
         assert controller.states[0] == ("FORWARD", "LEFT")
 
         deadline = asyncio.get_running_loop().time() + 1.0
-        while ("STOP", "STOP") not in controller.states:
+        while (
+            ("STOP", "STOP") not in controller.states
+            or controller.pump_states != [True, False, True, False]
+        ):
             if asyncio.get_running_loop().time() >= deadline:
-                raise AssertionError("BLE disconnect did not stop robot controls")
+                raise AssertionError(
+                    "Triangle toggle or BLE disconnect pump shutdown failed"
+                )
             await asyncio.sleep(0.001)
+        assert controller.pump_states == [True, False, True, False]
         assert esp32.commands[0] == ("PING",)
 
         task.cancel()

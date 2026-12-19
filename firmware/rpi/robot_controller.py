@@ -46,6 +46,9 @@ class ESP32Connection(Protocol):
     def set_movement(self, direction: str) -> str:
         """Request a drive-motor action and return the ESP32 response."""
 
+    def set_pump(self, enabled: bool) -> str:
+        """Request a pump state and return the ESP32 response."""
+
 
 class RobotController:
     """Coordinate startup checks for the robot's control components."""
@@ -58,6 +61,11 @@ class RobotController:
     def initialize(self) -> None:
         """Verify the ESP32 serial link before the application proceeds."""
         self._esp32.ping()
+        self.set_pump(False)
+
+    def set_pump(self, enabled: bool) -> str:
+        """Request the pump state through the ESP32 interface."""
+        return self._esp32.set_pump(enabled)
 
     def set_actuator(self, direction: str) -> str:
         """Request an actuator action through the ESP32 interface."""

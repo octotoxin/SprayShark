@@ -12,11 +12,14 @@ Do not assume that different communication paths use the same protocol.
 
 | Interface | Connected components | Specification | Status |
 |---|---|---|---|
-| Bluetooth / Dabble | Operator application ↔ Raspberry Pi | [`dabble_bluetooth.md`](dabble_bluetooth.md) | Existing behavior to document and verify |
-| USB serial | Raspberry Pi ↔ ESP32 | [`pi_esp32_serial.md`](pi_esp32_serial.md) | Verify the protocol used by the current application |
-| Motor-controller serial | ESP32 ↔ RoboClaw | [`esp32_roboclaw.md`](esp32_roboclaw.md) | Existing configuration and behavior to document and verify |
+| Bluetooth LE / Dabble | Dabble app ↔ Raspberry Pi | [`dabble_bluetooth.md`](dabble_bluetooth.md) | Implemented; live Pi/Dabble behavior still requires hardware verification |
+| USB serial | Raspberry Pi ↔ ESP32 | [`pi_esp32_serial.md`](pi_esp32_serial.md) | Implemented; protocol and timeout are documented from source |
+| RoboClaw Packet Serial | ESP32 ↔ RoboClaw | [`esp32_roboclaw.md`](esp32_roboclaw.md) | Firmware configuration is documented; physical settings and motor direction require verification |
 
-The listed specifications may be created incrementally. Their contents must be based on the actual implementation and verified hardware configuration, not assumed behavior.
+Specifications describe the current software implementation and identify
+hardware details that remain unverified. Do not treat a configured software
+value or a successful build as proof that the corresponding physical wiring
+or behavior has been validated.
 
 ## What Each Specification Must Define
 

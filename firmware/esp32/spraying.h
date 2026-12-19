@@ -29,3 +29,13 @@
  *     be switched through an appropriately rated driver or relay, never
  *     directly through an ESP32 GPIO pin.
  */
+
+#ifndef SPRAYSHARK_SPRAYING_H
+#define SPRAYSHARK_SPRAYING_H
+
+void sprayingInit();
+void sprayingPumpStart();
+void sprayingPumpStop();
+bool sprayingPumpIsOn();
+
+#endif

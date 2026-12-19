@@ -56,6 +56,10 @@ class ESP32Interface:
         "RIGHT": "ACTUATOR_RIGHT",
         "STOP": "STOPPED",
     }
+    PUMP_RESPONSES = {
+        False: "PUMP_OFF",
+        True: "PUMP_ON",
+    }
 
     def __init__(self, port: str) -> None:
         if not port:
@@ -126,6 +130,25 @@ class ESP32Interface:
         if response != expected:
             raise RuntimeError(
                 f"Unexpected response to {direction}: {response!r}; "
+                f"expected {expected!r}"
+            )
+        return response
+
+    def set_pump(self, enabled: bool) -> str:
+        """Request the pump state and return the ESP32 confirmation."""
+        expected = self.PUMP_RESPONSES[enabled]
+        command = f"PUMP,{'ON' if enabled else 'OFF'}\n".encode("ascii")
+        self._serial.write(command)
+        self._serial.flush()
+
+        response = self._read_response()
+        if not response:
+            raise TimeoutError(
+                f"Timed out waiting for the ESP32 {expected} confirmation."
+            )
+        if response != expected:
+            raise RuntimeError(
+                f"Unexpected response to pump command: {response!r}; "
                 f"expected {expected!r}"
             )
         return response

@@ -11,7 +11,8 @@ The `docs/` directory serves as a central map of project knowledge relevant to t
 The [`hardware/`](hardware/) directory documents the physical components and wiring required for SprayShark.
 
 - [`hardware/overview.md`](hardware/overview.md) describes the robot's hardware, including batteries, motors, motor controllers, steering components, pump, and other relevant specifications.
-- [`hardware/pinout_and_wiring.md`](hardware/pinout_and_wiring.md) documents ESP32 pin assignments and hardware connections to help ensure correct wiring.
+- [`hardware/esp32_pinout.md`](hardware/esp32_pinout.md) documents the ESP32-S3 pin assignments. Proposed or unverified assignments are identified in that document.
+- [`hardware/roboclaw_pinout.md`](hardware/roboclaw_pinout.md) documents RoboClaw wiring and its verification status.
 
 ## Software Architecture
 
@@ -29,7 +30,7 @@ The [`exec_plans/`](exec_plans/) directory stores plans for significant engineer
 
 The [`interfaces/`](interfaces/) directory documents the communication contracts between system components.
 
-- [`interfaces/dabble_bluetooth.md`](interfaces/dabble_bluetooth.md) describes Bluetooth communication through the Dabble control app, including supported commands, button mappings, and expected behavior.
+- [`interfaces/dabble_bluetooth.md`](interfaces/dabble_bluetooth.md) specifies the Dabble BLE GATT service, packet format, button mappings, and BLE failure behavior.
 - [`interfaces/pi_esp32_serial.md`](interfaces/pi_esp32_serial.md) describes the Raspberry Pi–ESP32 serial interface, including message formats, baud rate, commands, responses, and error handling.
 - [`interfaces/esp32_roboclaw.md`](interfaces/esp32_roboclaw.md) documents communication between the ESP32 and RoboClaw motor controller, including motor commands, controller addresses, communication settings, and error handling.
 

@@ -36,9 +36,11 @@
 #include "actuator.h"
 #include "roboclaw.h"
 #include "safety.h"
+#include "spraying.h"
 
 void setup() {
     actuatorInit();
+    sprayingInit();
     roboclawInit();
     safetyInit();
     communicationInit();

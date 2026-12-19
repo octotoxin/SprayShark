@@ -39,6 +39,7 @@
 
 #include "actuator.h"
 #include "roboclaw.h"
+#include "spraying.h"
 
 #include <Arduino.h>
 
@@ -62,6 +63,7 @@ void safetyProcess() {
     if (!timedOut && millis() - lastCommandMillis >= COMMAND_TIMEOUT_MS) {
         actuatorStop();
         roboclawStop();
+        sprayingPumpStop();
         timedOut = true;
     }
 }

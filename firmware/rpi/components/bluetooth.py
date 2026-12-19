@@ -46,6 +46,7 @@ STOPPED_STATE: ControlState = ("STOP", "STOP")
 HEARTBEAT_INTERVAL_SECONDS = 0.5
 INPUT_TIMEOUT_SECONDS = 1.0
 STOP_WORKER = object()
+INVALID_PACKET = object()
 
 DABBLE_PREFIX = b"\xFF\x01\x01\x01\x02"
 ACTION_BUTTONS = {
@@ -145,7 +146,7 @@ async def run_ble_control(
         active_buttons = decode_dabble_packet(bytes(value))
         if active_buttons is None:
             print("Malformed Dabble packet; stopping robot controls.")
-            state_queue.put_nowait(set())
+            state_queue.put_nowait(INVALID_PACKET)
             return
 
         last_packet_time = loop.time()
@@ -186,6 +187,14 @@ async def run_ble_control(
         next_heartbeat = loop.time() + HEARTBEAT_INTERVAL_SECONDS
         was_connected = False
         current_state = STOPPED_STATE
+        current_buttons: Set[str] = set()
+        pump_enabled = False
+
+        def stop_pump() -> None:
+            nonlocal pump_enabled
+            if pump_enabled:
+                controller.set_pump(False)
+                pump_enabled = False
 
         while True:
             timeout = max(0.0, next_heartbeat - loop.time())
@@ -199,7 +208,12 @@ async def run_ble_control(
             if item is STOP_WORKER:
                 return
 
-            if item is not None:
+            if item is INVALID_PACKET:
+                controller.set_controls(*STOPPED_STATE)
+                current_state = STOPPED_STATE
+                stop_pump()
+                current_buttons = {"TRIANGLE"}
+            elif item is not None:
                 active_buttons = item
                 state = (
                     controls_from_buttons(active_buttons)
@@ -208,6 +222,14 @@ async def run_ble_control(
                 )
                 controller.set_controls(*state)
                 current_state = state
+                if (
+                    "TRIANGLE" in active_buttons
+                    and "TRIANGLE" not in current_buttons
+                ):
+                    next_pump_state = not pump_enabled
+                    controller.set_pump(next_pump_state)
+                    pump_enabled = next_pump_state
+                current_buttons = active_buttons
 
             if loop.time() >= next_heartbeat:
                 connected = await server.is_connected()
@@ -218,6 +240,8 @@ async def run_ble_control(
                 elif was_connected:
                     controller.set_controls(*STOPPED_STATE)
                     current_state = STOPPED_STATE
+                    stop_pump()
+                    current_buttons = {"TRIANGLE"}
                     connection_announced = False
                     print("BLE connection lost; robot controls stopped.")
                 elif (
@@ -228,6 +252,8 @@ async def run_ble_control(
                         controller.set_controls(*STOPPED_STATE)
                         print("Dabble input timed out; robot controls stopped.")
                     current_state = STOPPED_STATE
+                    stop_pump()
+                    current_buttons = {"TRIANGLE"}
                     connection_announced = False
                 elif (
                     last_packet_time is not None
@@ -257,3 +283,4 @@ async def run_ble_control(
                 raise RuntimeError("BLE server could not be stopped")
         finally:
             controller.set_controls(*STOPPED_STATE)
+            controller.set_pump(False)

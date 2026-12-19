@@ -107,18 +107,46 @@ def test_actuator_command_rejects_unexpected_confirmation(monkeypatch) -> None:
         interface.set_actuator("LEFT")
 
 
+@pytest.mark.parametrize(
+    ("enabled", "expected_command", "response"),
+    [
+        (True, b"PUMP,ON\n", b"PUMP_ON\n"),
+        (False, b"PUMP,OFF\n", b"PUMP_OFF\n"),
+    ],
+)
+def test_pump_command_returns_esp32_confirmation(
+    monkeypatch, enabled, expected_command, response
+) -> None:
+    connection = FakeSerial(response)
+    monkeypatch.setattr(
+        "firmware.rpi.components.esp32_interface.serial.Serial",
+        lambda **kwargs: connection,
+    )
+    interface = ESP32Interface("/dev/ttyACM0")
+
+    assert interface.set_pump(enabled) == response.decode().strip()
+    assert connection.writes == [expected_command]
+
+
 def test_robot_controller_initialization_pings_esp32() -> None:
     class FakeESP32:
-        pinged = False
+        def __init__(self) -> None:
+            self.pinged = False
+            self.pump_states = []
 
         def ping(self) -> None:
             self.pinged = True
+
+        def set_pump(self, enabled: bool) -> str:
+            self.pump_states.append(enabled)
+            return "PUMP_OFF"
 
     esp32 = FakeESP32()
 
     RobotController(esp32).initialize()
 
     assert esp32.pinged
+    assert esp32.pump_states == [False]
 
 
 def test_robot_controller_forwards_actuator_command() -> None:
@@ -246,6 +274,7 @@ def test_main_sends_terminal_commands_and_reports_responses(
 ) -> None:
     connection = FakeSerial(
         b"PONG\n",
+        b"PUMP_OFF\n",
         b"MOVING_FORWARD\n",
         b"MOVING_BACKWARD\n",
         b"ACTUATOR_LEFT\n",
@@ -266,6 +295,7 @@ def test_main_sends_terminal_commands_and_reports_responses(
 
     assert connection.writes == [
         b"PING\n",
+        b"PUMP,OFF\n",
         b"FORWARD\n",
         b"BACKWARD\n",
         b"LEFT\n",

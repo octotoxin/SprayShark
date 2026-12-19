@@ -1,57 +1,71 @@
-# ESP32 – RoboClaw Communication
+# ESP32-S3–RoboClaw Motor Interface
 
-## 1. Purpose
+## Purpose and endpoints
 
-This document defines how the ESP32-S3 communicates with the RoboClaw motor controller in SprayShark.
+This document describes how the ESP32-S3 sends drive-motor commands to the
+RoboClaw. It is separate from the Pi–ESP32 USB serial protocol and from the
+Raspberry Pi BLE interface. The ESP32 owns the drive outputs; the Pi does not
+communicate directly with the RoboClaw.
 
-The ESP32 uses the official Basicmicro Arduino library to control the RoboClaw through Packet Serial communication.
+## Current firmware configuration
 
-## 2. Library
-
-- **Library:** Basicmicro Arduino Library
-- **Header:** `Basicmicro.h`
-- **Repository:** https://github.com/basicmicro/basicmicro_arduino
-- **Installation:** `arduino-cli lib install "Basicmicro"`
-
-## 3. Communication Configuration
-
-| Setting | Value |
+| Setting | Configured value |
 |---|---|
-| Communication method | Hardware UART |
+| Library | Basicmicro Arduino library (`Basicmicro.h`) |
 | Protocol | RoboClaw Packet Serial |
-| Library | Basicmicro |
-| Controller address | `0x80` (example; verify in Motion Studio) |
-| Baud rate | `38400` (example; verify in Motion Studio) |
+| Address | `0x80` |
+| Baud rate | `38400` |
 | Serial format | 8N1 |
-| ESP32 UART | `Serial2` (proposed) |
-| RX/TX GPIO | To be confirmed from hardware wiring |
+| ESP32 UART | Hardware UART 2 (`HardwareSerial(2)`) |
+| ESP32 RX GPIO | 16 |
+| ESP32 TX GPIO | 17 |
 
-The ESP32 UART configuration must match the RoboClaw settings configured in Motion Studio.
+These are the values configured in `firmware/esp32/roboclaw.cpp`. The hardware
+pinout document identifies the combined wiring as proposed; verify the
+RoboClaw address, baud rate, signal levels, and actual connections before
+operating the robot.
 
-## 4. Motor Control
+## Drive command mapping
 
-The Basicmicro library provides functions for controlling the RoboClaw's two motor channels.
+For each movement command, the ESP32 applies the same signed duty value to
+motor channels 1 and 2 using `DutyM1M2(address, m1, m2)`. The configured duty
+magnitude is `20000`.
 
-| Function | Purpose |
-|---|---|
-| `DutyM1()` | Control motor channel 1 |
-| `DutyM2()` | Control motor channel 2 |
-| `DutyM1M2()` | Control both motor channels |
-| `SpeedM1()` | Encoder-based speed control for motor 1 |
-| `SpeedM2()` | Encoder-based speed control for motor 2 |
+| Pi-to-ESP32 command | ESP32 operation | M1 duty | M2 duty |
+|---|---|---:|---:|
+| `FORWARD` | `roboclawForward()` | `-20000` | `-20000` |
+| `BACKWARD` | `roboclawBackward()` | `+20000` | `+20000` |
+| `STOP` | `roboclawStop()` | `0` | `0` |
 
-Duty-cycle commands use signed values from approximately -32767 to +32767, with zero representing stopped output.
+The forward/backward duty signs were reversed in the ESP32 implementation
+while retaining the logical command names and the Pi–ESP32 serial contract.
+The current code therefore associates logical `FORWARD` with negative duty
+and logical `BACKWARD` with positive duty on both channels. The actual
+physical travel direction depends on motor wiring and controller channel
+orientation; this mapping has not been confirmed by a physical drive test.
+Test at low risk and verify the direction before normal operation.
 
-## 5. Encoder Feedback
+`STOP` also stops the steering actuator through the ESP32 command handler.
+The 1500 ms ESP32 command-activity timeout calls both the drive stop and
+actuator stop functions if command activity ceases.
 
-The Basicmicro library supports reading encoder values and motor speeds from the RoboClaw.
+## Initialization and stop behavior
 
-Encoder feedback may be used for monitoring movement and implementing closed-loop motor control.
+At startup, `roboclawInit()` starts UART 2 with the configured baud rate,
+8N1 framing, RX GPIO 16, and TX GPIO 17, then sends zero duty to both channels.
+`roboclawStop()` sends zero duty to both motor channels.
 
-## 6. Implementation Requirements
+The Pi's logical movement commands and their serial responses are specified in
+[`pi_esp32_serial.md`](pi_esp32_serial.md). This document specifies only the
+ESP32-to-RoboClaw operation and its current firmware mapping.
 
-- Use the Basicmicro Arduino library for RoboClaw communication.
-- Use a dedicated hardware UART on the ESP32-S3.
-- Keep RoboClaw communication logic within the appropriate ESP32 motor-control component.
-- Use the actual configured controller address, baud rate, and GPIO assignments.
-- Verify compilation using the Arduino CLI instructions in `docs/quality.md`.
+## Implementation and verification
+
+- Configuration and movement functions: `firmware/esp32/roboclaw.cpp`
+- Serial command dispatch: `firmware/esp32/communication.cpp`
+- Independent command timeout: `firmware/esp32/safety.cpp`
+- Wiring notes: [`../hardware/roboclaw_pinout.md`](../hardware/roboclaw_pinout.md)
+  and [`../hardware/esp32_pinout.md`](../hardware/esp32_pinout.md)
+
+Arduino CLI compilation checks firmware buildability, not the physical
+direction of travel, RoboClaw configuration, UART wiring, or motor response.
