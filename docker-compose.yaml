@@ -1,0 +1,14 @@
+services:
+  ros2:
+    image: ros:jazzy-ros-base
+    container_name: sprayshark_ros2
+    network_mode: host
+    privileged: true
+    stdin_open: true
+    tty: true
+    volumes:
+      - ./ros2_ws:/ros2_ws
+    devices:
+      - /dev/ttyACM0:/dev/ttyACM0
+      - /dev/ttyACM1:/dev/ttyACM1
+    command: bash

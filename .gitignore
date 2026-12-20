@@ -1,41 +1,13 @@
-# Python bytecode and cache
+# ROS 2 build artifacts
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+
+# Python bytecode & virtual environments
 __pycache__/
 *.py[cod]
-*$py.class
-
-# Python test cache
-.pytest_cache/
-.coverage
-htmlcov/
-
-# Python virtual environments
-.venv/
-venv/
-env/
-
-# Environment variables and secrets
-.env
-.env.*
-!.env.example
-
-# Logs
-*.log
-logs/
-
-# OS-generated files
-.DS_Store
-Thumbs.db
-
-# Editor settings
-.vscode/
-.idea/
-
-# Build artifacts
-build/
-dist/
 *.egg-info/
 
-# Temporary files
-*.tmp
-*.swp
-*~
+# Editor & OS clutter
+.vscode/
+.DS_Store

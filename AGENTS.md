@@ -1,5 +1,7 @@
 # SprayShark — Agent Instructions
 
+> **Branch note (`ros2-migration`):** This branch runs ROS 2 Jazzy inside Docker (`sprayshark_ros2`) with `./ros2_ws` mounted to `/ros2_ws`. Keep Hailo/camera scripts on the Pi OS host and ESP32 firmware unchanged.
+
 ## 1. Mission
 
 SprayShark is a robotic lawn-spraying project using embedded control and higher-level application software.
